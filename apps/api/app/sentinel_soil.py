@@ -1,13 +1,16 @@
 """Copernicus CLMS SSM v2, relative saturation, not volumetric moisture."""
 import os
+import logging
 import threading
 import time
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
 import httpx
 from PIL import Image
-from .soil_insights import numeric, safe_call
+from .soil_insights import numeric
 from fastapi import HTTPException
+
+logger=logging.getLogger(__name__)
 
 COLLECTION='byoc-870b5ab7-e33d-4cf8-a30a-bab11d3c8101'
 TOKEN_URL='https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token'
@@ -52,5 +55,18 @@ def outlook(farm,now=None):
         return {'status':'not_configured'}
     end=now or datetime.now(timezone.utc)
     start=end-timedelta(days=7)
-    value=safe_call(sample,lat,lon,start,end)
-    return {'status':'available' if value else 'unavailable','window_start':start.isoformat(),'window_end':end.isoformat(),'resolution_m':1000,**(value or {})}
+    value=None
+    reason='no_valid_reading'
+    try:
+        value=sample(lat,lon,start,end)
+        if value is None:
+            start=end-timedelta(days=30)
+            value=sample(lat,lon,start,end-timedelta(days=7))
+    except httpx.HTTPStatusError as exc:
+        code=exc.response.status_code
+        reason='authentication_failed' if code in (401,403) else 'quota_exceeded' if code==429 else 'provider_error'
+        logger.warning('Copernicus request failed: HTTP %s',code)
+    except (httpx.RequestError, ValueError, KeyError, OSError) as exc:
+        reason='provider_error'
+        logger.warning('Copernicus request failed: %s',type(exc).__name__)
+    return {'status':'available' if value else 'unavailable','reason':None if value else reason,'window_start':start.isoformat(),'window_end':end.isoformat(),'resolution_m':1000,**(value or {})}
