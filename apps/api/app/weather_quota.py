@@ -41,6 +41,6 @@ def get(url,*,params,timeout):
         if response.status_code==429:
             _blocked_until=monotonic()+_retry_delay(response)
         elif response.status_code==200:
-            _cache[key]=(monotonic()+600,response)
-            while len(_cache)>64:_cache.popitem(last=False)
+            _cache[key]=(monotonic()+1800,response)
+            while len(_cache)>256:_cache.popitem(last=False)
         return response
