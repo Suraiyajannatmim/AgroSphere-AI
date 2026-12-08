@@ -36,7 +36,7 @@ def token():
 def sample(lat,lon,start,end):
     d=.004
     request={'input':{'bounds':{'bbox':[lon-d,lat-d,lon+d,lat+d],'properties':{'crs':'http://www.opengis.net/def/crs/OGC/1.3/CRS84'}},
-      'data':[{'type':COLLECTION,'dataFilter':{'timeRange':{'from':start.isoformat(),'to':end.isoformat()},'mosaickingOrder':'mostRecent'},'processing':{'upsampling':'NEAREST','downsampling':'NEAREST'}}]},
+      'data':[{'type':COLLECTION,'dataFilter':{'timeRange':{'from':start.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'to':end.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},'mosaickingOrder':'mostRecent'},'processing':{'upsampling':'NEAREST'}}]},
       'output':{'width':1,'height':1,'responses':[{'identifier':'default','format':{'type':'image/png'}}]},'evalscript':SCRIPT}
     r=httpx.post(PROCESS,json=request,headers={'Authorization':'Bearer '+token()},timeout=12)
     r.raise_for_status()
@@ -65,7 +65,16 @@ def outlook(farm,now=None):
     except httpx.HTTPStatusError as exc:
         code=exc.response.status_code
         reason='authentication_failed' if code in (401,403) else 'quota_exceeded' if code==429 else 'provider_error'
-        logger.warning('Copernicus request failed: HTTP %s',code)
+        # Log only the provider's machine-readable error code, never credentials or request data.
+        try:
+            detail=exc.response.json()
+            error=detail.get('error',{})
+            provider_code=error.get('code','unknown') if isinstance(error,dict) else 'unknown'
+            if not isinstance(provider_code,str) or not provider_code.replace('_','').replace('-','').isalnum():
+                provider_code='unknown'
+        except (ValueError,AttributeError):
+            provider_code='unknown'
+        logger.warning('Copernicus request failed: HTTP %s, endpoint=%s, code=%s',code, 'token' if exc.request.url.path.endswith('/token') else 'process',provider_code[:80])
     except (httpx.RequestError, ValueError, KeyError, OSError) as exc:
         reason='provider_error'
         logger.warning('Copernicus request failed: %s',type(exc).__name__)
