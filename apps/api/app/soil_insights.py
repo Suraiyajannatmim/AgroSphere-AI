@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta
 from io import BytesIO
 from math import isfinite
 import logging
+from functools import lru_cache
 
 import httpx
 from . import weather_quota
@@ -72,6 +73,10 @@ def modeled_conditions(lat, lon, now):
 
 
 def mapped_property(lat,lon,name):
+    return _mapped_property(round(lat,4),round(lon,4),name)
+
+@lru_cache(maxsize=512)
+def _mapped_property(lat,lon,name):
     divisor,low,high=PROPERTIES[name]
     # WCS 1.0 accepts an EPSG:4326 bbox in lon/lat order. Request a tiny
     # area at the farm point, not a farm-boundary average.
@@ -79,7 +84,7 @@ def mapped_property(lat,lon,name):
     response=httpx.get(WCS,params={'map':f'/map/{name}.map','SERVICE':'WCS','VERSION':'1.0.0',
        'REQUEST':'GetCoverage','COVERAGE':f'{name}_0-5cm_mean','CRS':'EPSG:4326',
        'BBOX':f'{lon-delta:.6f},{lat-delta:.6f},{lon+delta:.6f},{lat+delta:.6f}',
-       'WIDTH':1,'HEIGHT':1,'FORMAT':'GEOTIFF_INT16'},timeout=8)
+       'WIDTH':1,'HEIGHT':1,'FORMAT':'GEOTIFF_INT16'},timeout=20)
     response.raise_for_status()
     if len(response.content)>256000:
         raise ValueError('Unexpected coverage size')
@@ -100,7 +105,8 @@ def mapped_property(lat,lon,name):
 def safe_call(fn,*args):
     try:
         return fn(*args)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError, OSError, OverflowError):
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError, OSError, OverflowError) as exc:
+        logger.warning('Soil provider %s failed (%s)',fn.__name__,type(exc).__name__)
         return None
 
 
