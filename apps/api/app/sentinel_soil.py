@@ -26,7 +26,13 @@ def token():
     global _token,_expiry
     with _lock:
         if _token and time.monotonic()<_expiry:return _token
-        r=httpx.post(TOKEN_URL,data={'grant_type':'client_credentials','client_id':os.environ['CDSE_CLIENT_ID'],'client_secret':os.environ['CDSE_CLIENT_SECRET']},timeout=httpx.Timeout(20,connect=8))
+        for attempt in range(2):
+            try:
+                r=httpx.post(TOKEN_URL,data={'grant_type':'client_credentials','client_id':os.environ['CDSE_CLIENT_ID'],'client_secret':os.environ['CDSE_CLIENT_SECRET']},timeout=httpx.Timeout(12,connect=6))
+                break
+            except (httpx.TimeoutException,httpx.ConnectError):
+                if attempt==1:raise
+                time.sleep(0.5)
         r.raise_for_status()
         body=r.json()
         _token=body['access_token']
