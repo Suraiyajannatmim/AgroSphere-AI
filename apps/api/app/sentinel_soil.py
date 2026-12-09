@@ -26,7 +26,7 @@ def token():
     global _token,_expiry
     with _lock:
         if _token and time.monotonic()<_expiry:return _token
-        r=httpx.post(TOKEN_URL,data={'grant_type':'client_credentials','client_id':os.environ['CDSE_CLIENT_ID'],'client_secret':os.environ['CDSE_CLIENT_SECRET']},timeout=8)
+        r=httpx.post(TOKEN_URL,data={'grant_type':'client_credentials','client_id':os.environ['CDSE_CLIENT_ID'],'client_secret':os.environ['CDSE_CLIENT_SECRET']},timeout=httpx.Timeout(20,connect=8))
         r.raise_for_status()
         body=r.json()
         _token=body['access_token']
@@ -38,7 +38,7 @@ def sample(lat,lon,start,end):
     request={'input':{'bounds':{'bbox':[lon-d,lat-d,lon+d,lat+d],'properties':{'crs':'http://www.opengis.net/def/crs/OGC/1.3/CRS84'}},
       'data':[{'type':COLLECTION,'dataFilter':{'timeRange':{'from':start.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),'to':end.astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},'mosaickingOrder':'mostRecent'},'processing':{'upsampling':'NEAREST'}}]},
       'output':{'width':1,'height':1,'responses':[{'identifier':'default','format':{'type':'image/png'}}]},'evalscript':SCRIPT}
-    r=httpx.post(PROCESS,json=request,headers={'Authorization':'Bearer '+token()},timeout=12)
+    r=httpx.post(PROCESS,json=request,headers={'Authorization':'Bearer '+token()},timeout=httpx.Timeout(45,connect=8))
     r.raise_for_status()
     if len(r.content)>64000:raise ValueError('Invalid raster')
     with Image.open(BytesIO(r.content)) as im:
@@ -77,5 +77,5 @@ def outlook(farm,now=None):
         logger.warning('Copernicus request failed: HTTP %s, endpoint=%s, code=%s',code, 'token' if exc.request.url.path.endswith('/token') else 'process',provider_code[:80])
     except (httpx.RequestError, ValueError, KeyError, OSError) as exc:
         reason='provider_error'
-        logger.warning('Copernicus request failed: %s',type(exc).__name__)
+        logger.warning('Copernicus request failed: %s, endpoint=%s',type(exc).__name__, 'token' if isinstance(exc,httpx.RequestError) and exc.request.url.path.endswith('/token') else 'process')
     return {'status':'available' if value else 'unavailable','reason':None if value else reason,'window_start':start.isoformat(),'window_end':end.isoformat(),'resolution_m':1000,**(value or {})}
