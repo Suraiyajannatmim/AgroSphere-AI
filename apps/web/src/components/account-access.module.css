@@ -97,6 +97,7 @@
 }
 
 .mastActions {
+  flex-wrap: wrap;
   gap: clamp(10px, 2.4vw, 28px);
   font-size: .86rem;
   font-weight: 650;
@@ -510,6 +511,8 @@
 
   .masthead {
     min-height: 60px;
+    flex-wrap: wrap;
+    padding-block: 9px;
     gap: 9px;
   }
 

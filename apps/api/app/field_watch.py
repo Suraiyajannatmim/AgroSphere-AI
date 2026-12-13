@@ -1,6 +1,6 @@
 """Private field boundaries, work requests, reports and authorized imagery."""
 import base64
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 from typing import Annotated, Literal
 
@@ -65,6 +65,37 @@ def insert(db, plot, kind, key, data, source=None):
     return record
 
 
+def monitoring_state(db, plot, settings, current=None):
+    """Separate worker activity from image freshness. Only use the current boundary."""
+    current = current or datetime.now(timezone.utc)
+    if not settings.get('enabled'):
+        return {'state':'disabled', 'captured_at':None}
+    timestamp = Record.payload['captured_at'].as_string()
+    latest = db.scalar(select(timestamp).where(
+        Record.owner_id == plot.owner_id, Record.plot_id == plot.id, Record.kind == OBSERVATION,
+        Record.payload['version'].as_string() == settings['version'],
+        Record.payload['status'].as_string() == 'ready',
+    ).order_by(timestamp.desc()).limit(1))
+    checked = parse_iso_utc(settings.get('last_checked'))
+    enabled = parse_iso_utc(settings.get('enabled_at'))
+    captured = parse_iso_utc(latest)
+    if settings.get('status') == 'provider_error':
+        state = 'provider_error'
+    elif not checked or (enabled and checked < enabled):
+        state = 'overdue' if enabled and current - enabled > timedelta(hours=48) else 'pending'
+    elif not timedelta(0) <= current - checked <= timedelta(hours=48):
+        state = 'overdue'
+    elif settings.get('status') != 'ready':
+        state = settings.get('status') or 'pending'
+    elif not captured or captured > checked or current - captured > timedelta(days=7):
+        state = 'stale_scene'
+    elif plot.payload.get('sowing_date') and latest[:10] < plot.payload['sowing_date']:
+        state = 'before_sowing'
+    else:
+        state = 'recent'
+    return {'state':state, 'captured_at':latest, 'last_checked':settings.get('last_checked')}
+
+
 def public_observation(record):
     payload = record.payload
     comparison = payload.get('comparison')
@@ -114,6 +145,7 @@ def field_watch(plot_id: str, user: Farmer, db: Db,
             'vertices', 'enabled', 'version', 'last_checked', 'status', 'requested_at', 'next_report_at',
         )},
         'observations': observations,
+        'monitoring': monitoring_state(db, plot, payload),
         'reports': reports,
     }
 

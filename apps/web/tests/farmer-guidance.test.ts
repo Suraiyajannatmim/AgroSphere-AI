@@ -18,6 +18,14 @@ const forContext = (c: Partial<FarmerContext>, a: Partial<typeof leaf> = {}): Do
 });
 
 describe('farmer actions', () => {
+  it('uses visible produce damage for guidance even when a saved plot does not match', () => {
+    const result = {...base,crop:'orange',assessment:{...leaf,subject:'Tomato fruit',part:'produce' as const,crop_match:'mismatch' as const,produce_finding:'sunken_or_shriveled' as const}};
+    const guidance=farmerGuidance(result,'en');
+    expect(guidance.action).toMatch(/damaged area/);
+    expect(guidance.reason).not.toMatch(/matched to your selection/);
+    expect(guidance.checks).toEqual([]);
+    expect(adviserSummaryBn(result)).toContain('Tomato fruit');
+  });
   it('changes the scouting action for both answers on each path', () => {
     const leafChecks = (c: Partial<FarmerContext>) => farmerGuidance(forContext(c), 'en').checks;
     expect(leafChecks({onset: 'today', extent: 'one'})[0]).toMatch(/today/);

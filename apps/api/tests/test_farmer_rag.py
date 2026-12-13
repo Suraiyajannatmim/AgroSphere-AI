@@ -110,6 +110,8 @@ def test_rag_passages_and_publisher_link_persist(client, session, no_live_source
 @pytest.mark.parametrize("model_reply", [
     {},
     {"reply": "Made-up ungrounded reply.", "citations": ["guide:unverified"]},
+    {"reply": "Expect 98 mm of rain tomorrow.", "citations": ["guide:leaf-early-blight"]},
+    {"reply": "আর ৯৯ দিন অপেক্ষা করুন।", "citations": ["guide:leaf-early-blight"]},
     {"reply": "Apply fungicide.", "citations": ["guide:leaf-early-blight"]},
     {"reply": "Mix 2 g/L and apply to the leaves.", "citations": ["guide:leaf-early-blight"]},
 ])

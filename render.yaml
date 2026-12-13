@@ -1,5 +1,4 @@
-# Free competition/demo resources only. Free database expires after 30 days;
-# uploaded files are ephemeral. No persistent paid disk is provisioned.
+# External Supabase database and private media bucket.
 services:
   - type: web
     name: zyntrix-agrosphere-api
@@ -11,20 +10,26 @@ services:
     healthCheckPath: /api/v1/health/ready
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: zyntrix-agrosphere-demo-db
-          property: connectionString
+        sync: false
       - key: CORS_ORIGINS
         sync: false
+      - key: SIGNUP_DATA_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: SUPABASE_MEDIA_BUCKET
+        value: agrosphere-private
+      - key: MEDIA_BACKEND
+        value: supabase
       - key: DATA_MODE
         value: DEMO
       - key: HOSTING_TIER
-        value: free_demo
-databases:
-  - name: zyntrix-agrosphere-demo-db
-    plan: free
-    region: singapore
-    postgresMajorVersion: "17"
-    ipAllowList: []
-    databaseName: agrosphere
-    user: agrosphere
+        value: cloud_demo
+      - key: ENABLE_HOSTED_ACCOUNTS
+        value: '1'
+      - key: ENABLE_DEMO_LOGIN
+        value: '1'
+      - key: ENABLE_INLINE_MARKET_WORKER
+        value: '1'

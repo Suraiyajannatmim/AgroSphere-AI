@@ -282,7 +282,7 @@ def register_profile(db: Session, contact: str, profile: ProfileInput, cipher: F
         db.add(SignupIdentity(user_id=account.id, gender=profile.gender, contact_verified=contact_verified,
                               encrypted_details=cipher.encrypt(json.dumps(details).encode('utf-8')),
                               encrypted_photo=cipher.encrypt(photo) if photo else b''))
-        session = issue_session(db, account)
+        session = issue_session(db, account, contact)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -314,7 +314,7 @@ def password_login(body: ContactPassword, request: Request, response: Response, 
     valid = verify_password(body.password.get_secret_value(), account.password_hash if account and account.password_hash else _DUMMY_HASH)
     if not valid or not account or not account.password_hash or not account.is_active:
         raise HTTPException(401, 'Invalid contact or password')
-    result = issue_session(db, account)
+    result = issue_session(db, account, body.contact)
     db.commit()
     return result
 
@@ -442,6 +442,6 @@ def verify(body: Verify, request: Request, response: Response, db: Session = Dep
     if profile is not None:
         return register_profile(db, body.contact, profile, cipher, photo, contact_verified=True)
     assert account is not None
-    session = issue_session(db, account)
+    session = issue_session(db, account, body.contact)
     db.commit()
     return session

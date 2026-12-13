@@ -40,6 +40,7 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(16), nullable=True)
     age: Mapped[int | None] = mapped_column(Integer, nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    last_login_channel: Mapped[str | None] = mapped_column(String(5), nullable=True)
     role: Mapped[str] = mapped_column(String(20), default='farmer', server_default='farmer')
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text('true'))
     # Unknown legacy origins are excluded from public marketplace observations.
@@ -66,6 +67,26 @@ class EmailVerification(Base):
     expires_at: Mapped[str] = mapped_column(String, index=True)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     consumed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ContactChallenge(Base):
+    """Short-lived, purpose-bound credentials, never included in account exports."""
+    __tablename__ = 'contact_challenges'
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    user_id: Mapped[str | None] = mapped_column(ForeignKey('users.id', ondelete='CASCADE'), index=True)
+    destination: Mapped[str] = mapped_column(String(64), index=True)
+    purpose: Mapped[str] = mapped_column(String(12))
+    digest: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[str] = mapped_column(String)
+    expires: Mapped[str] = mapped_column(String, index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    verified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+def ensure_contact_challenges(conn):
+    if 'last_login_channel' not in {c['name'] for c in inspect(conn).get_columns('users')}:
+        conn.execute(text('ALTER TABLE users ADD COLUMN last_login_channel VARCHAR(5)'))
+    ContactChallenge.__table__.create(conn, checkfirst=True)
 
 
 class Token(Base):
@@ -148,6 +169,7 @@ def ensure_compat_schema(target_engine) -> None:
         with target_engine.begin() as conn:
             ensure_otp_schema(conn)
             ensure_signup_contact_schema(conn)
+            ensure_contact_challenges(conn)
             from .district_evidence_schema import ensure_district_evidence_schema
             ensure_district_evidence_schema(conn)
     if 'records' in table_names:
@@ -174,7 +196,9 @@ def ensure_compat_schema(target_engine) -> None:
                     conn.execute(text(f'ALTER TABLE sensor_readings ADD COLUMN {col_name} {col_type}'))
 
 
-if public_demo_enabled():
+from .cloud_config import hosted
+
+if public_demo_enabled() or hosted():
     url = os.getenv('DATABASE_URL') or os.getenv('POSTGRES_URL', '')
     if not url.startswith(('postgres://', 'postgresql://', 'postgresql+psycopg://')):
         raise RuntimeError('The hosted demo requires a PostgreSQL connection.')
@@ -188,7 +212,7 @@ elif url.startswith('postgresql://'):
 engine = create_engine(
     url,
     connect_args={'check_same_thread': False} if url.startswith('sqlite') else {},
-    **({'pool_pre_ping': True, 'pool_size': 2, 'max_overflow': 3} if public_demo_enabled() else {}),
+    **({'pool_pre_ping': True, 'pool_size': 2, 'max_overflow': 3} if public_demo_enabled() or hosted() else {}),
 )
 if url.startswith('sqlite'):
     @event.listens_for(engine, 'connect')

@@ -55,11 +55,12 @@ test('a new plot opens its weather with recent rain, retry and the correct saved
     const created = page.waitForResponse(r => r.url().endsWith('/api/v1/plots') && r.request().method() === 'POST');
     await page.getByRole('button',{name:'Add plot',exact:true}).click({timeout:7000});
     const newPlot = await (await created).json();
+    await page.getByRole('dialog').getByText('Done').click();
     await expect(page).toHaveURL(/\/en\/dashboard#plot-weather$/);
     const weather = page.getByRole('region',{name:'Weather for your plot'});
     await expect(page.getByLabel('Select plot',{exact:true})).toHaveValue(newPlot.id);
     await expect(weather.getByText('Sylhet location · New tomato plot')).toBeVisible();
-    await expect(weather.getByRole('alert')).toContainText('Weather is unavailable');
+    await expect(weather.getByRole('alert')).toContainText('Forecast unavailable for this window');
     expect(requests.every(url => url.pathname.includes(newPlot.id) && url.searchParams.get('mode') === 'LIVE')).toBeTruthy();
     fail = false;
     await weather.getByRole('button',{name:'Retry forecast'}).click();

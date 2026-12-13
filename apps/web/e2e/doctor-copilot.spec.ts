@@ -97,7 +97,8 @@ test('a supported screening shows timed advice, label checks and case-scoped tre
   await expect(copilot.getByRole('link', {name:'View registration for Revus 250 SC'})).toHaveAttribute('href', 'https://example.test/registrations/AP-2534');
   await expect(copilot.getByRole('link', {name:'DAE pesticide directory'})).toHaveAttribute('href', 'https://prism.dae.gov.bd/pesticide-list');
   await expect(page.getByText('test-vision', {exact:true})).toHaveCount(0);
-  await expect(page.getByText('More checks from the photo', {exact:true})).toBeVisible();
+  await expect(page.getByText('Compare with the existing field signs.', {exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:'Compare photos', exact:true})).toBeVisible();
   await copilot.getByRole('button', {name:'Ask about treatment'}).click();
   await expect(page.getByRole('dialog', {name:'Farmer chat'}).getByRole('textbox', {name:'Your question'}))
     .toHaveValue(/treatment options.*saved crop screening/);

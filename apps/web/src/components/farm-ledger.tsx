@@ -4,11 +4,16 @@ import {useState} from 'react';
 import Link from 'next/link';
 import {useQuery} from '@tanstack/react-query';
 import {request} from '@/lib/api';
+import {harvestForecast} from '@/lib/farm-planning';
 import {day, expenses, fields, number, type FarmToolData, type Locale, type Localize, type Write} from './farm-tools-data';
 
 export function FarmLedger({data, base, locale, t, write, busy}: {
   data:FarmToolData; base:string; locale:Locale; t:Localize; write:Write; busy:boolean;
 }) {
+  const [expectedKg, setExpectedKg] = useState('');
+  const [expectedPrice, setExpectedPrice] = useState('');
+  const [futureCost, setFutureCost] = useState('0');
+  const forecast = harvestForecast(expectedKg,expectedPrice,futureCost,data.summary.margin_bdt);
   const [kind, setKind] = useState('expense');
   const [weight, setWeight] = useState('');
   const [quote, setQuote] = useState('');
@@ -46,6 +51,19 @@ export function FarmLedger({data, base, locale, t, write, busy}: {
         </div>
         <button className="btn primary" disabled={busy}>{t('Save entry','হিসাব সংরক্ষণ করুন')}</button>
       </form>
+    </section>
+    <section className="panel">
+      <h2>{t('Harvest profit planner','ফসলের সম্ভাব্য লাভ')}</h2>
+      <p>{t('Estimate future sales and remaining costs. This forecast is not a recorded transaction.','ভবিষ্যৎ বিক্রি ও বাকি খরচ অনুমান করুন। এটি সংরক্ষিত লেনদেন নয়।')}</p>
+      <div className="form-grid">
+        <label>{t('Remaining harvest (kg)','বাকি ফসল (কেজি)')}<input type="number" min="0" max="1000000" step="any" value={expectedKg} onChange={e=>setExpectedKg(e.target.value)}/></label>
+        <label>{t('Expected price (BDT/kg)','সম্ভাব্য দাম (টাকা/কেজি)')}<input type="number" min="0" max="1000000" step="any" value={expectedPrice} onChange={e=>setExpectedPrice(e.target.value)}/></label>
+        <label>{t('Remaining expenses (BDT)','বাকি খরচ (টাকা)')}<input type="number" min="0" max="1000000000" step="any" value={futureCost} onChange={e=>setFutureCost(e.target.value)}/></label>
+      </div>
+      {forecast&&<dl className="farm-tool-totals" aria-live="polite">
+        <div><dt>{t('Expected additional sales','সম্ভাব্য অতিরিক্ত বিক্রি')}</dt><dd>{money(String(forecast.sales))}</dd></div>
+        <div><dt>{t('Projected total cash margin','সম্ভাব্য মোট নগদ লাভ')}</dt><dd>{money(String(forecast.margin))}</dd></div>
+      </dl>}
     </section>
     <section className="panel">
       <h3>{t('Break-even selling price','খরচ ওঠানোর বিক্রয়মূল্য')}</h3>

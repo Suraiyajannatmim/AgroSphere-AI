@@ -5,12 +5,12 @@ from decimal import Decimal, ROUND_UP
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, File, Form, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import farm_advisory, irrigation, market_service
+from . import farm_advisory, irrigation, market_service, soil_insights, sentinel_soil, soil_report
 from .db import Record, User, get_db, now
 from .district_prices_catalog import DISTRICT_OPTIONS, canonical_district
 from .identity import require_user
@@ -225,6 +225,73 @@ def set_planting(plot_id: str, body: Planting, user: Farmer):
         plot.payload = {**plot.payload, 'sowing_date': body.date.isoformat() if body.date else None, 'stage': body.stage}
         plot.updated_at = now()
     return {'ok': True}
+
+
+class SoilSample(Input):
+    model_config = ConfigDict(extra='forbid',str_strip_whitespace=True,allow_inf_nan=False)
+    sampled_on: date
+    depth_cm: float = Field(gt=0,le=200)
+    laboratory: Label
+    ph: float | None = Field(default=None,gt=0,le=14)
+    nitrogen_mg_kg: float | None = Field(default=None,ge=0,le=100000)
+    phosphorus_mg_kg: float | None = Field(default=None,ge=0,le=100000)
+    potassium_mg_kg: float | None = Field(default=None,ge=0,le=100000)
+    ec_ds_m: float | None = Field(default=None,ge=0,le=100)
+    organic_carbon_pct: float | None = Field(default=None,ge=0,le=100)
+    note: str = Field(default='',max_length=500)
+
+    @model_validator(mode='after')
+    def measured(self):
+        if all(getattr(self,k) is None for k in ('ph','nitrogen_mg_kg','phosphorus_mg_kg','potassium_mg_kg','ec_ds_m','organic_carbon_pct')):
+            raise ValueError('Enter at least one laboratory reading.')
+        return self
+
+
+@router.get('/plots/{plot_id}/soil/satellite')
+def soil_satellite(plot_id: str,user: Farmer,db: Db):
+    _,farm=_plot_context(db,user,plot_id)
+    data=dict(farm.payload)
+    db.commit()
+    return sentinel_soil.outlook(data)
+
+
+@router.post('/plots/{plot_id}/soil/scan')
+def scan_soil_report(plot_id: str,user: Farmer,db: Db,image: Annotated[UploadFile,File()],consent: Annotated[Literal['yes'],Form()]):
+    _plot_context(db,user,plot_id)
+    soil_report.throttle(user.id)
+    db.commit()
+    return soil_report.scan(image.file.read(8*1024*1024+1))
+
+
+@router.get('/plots/{plot_id}/soil/samples')
+def soil_samples(plot_id: str,user: Farmer,db: Db):
+    _plot_context(db,user,plot_id)
+    return [_display(row) for row in _rows(db,user,plot_id,'soil_sample')]
+
+
+@router.post('/plots/{plot_id}/soil/samples',status_code=201)
+def add_soil_sample(plot_id: str,body: SoilSample,user: Farmer):
+    _valid_date(body.sampled_on,_today())
+    with market_service.transaction() as db:
+        actor=market_service.actor(db,user,{'farmer'})
+        plot=_owned(db,actor,plot_id,'plot')
+        return _display(_insert(db,actor,plot,'soil_sample',body.model_dump(mode='json'),maximum=100))
+
+
+@router.delete('/soil/samples/{sample_id}')
+def delete_soil_sample(sample_id: str,user: Farmer):
+    with market_service.transaction() as db:
+        actor=market_service.actor(db,user,{'farmer'})
+        db.delete(_owned(db,actor,sample_id,'soil_sample'))
+    return {'ok':True}
+
+
+@router.get('/plots/{plot_id}/soil')
+def soil_outlook(plot_id: str, user: Farmer, db: Db):
+    _, farm = _plot_context(db, user, plot_id)
+    farm_data = dict(farm.payload)
+    db.commit()
+    return soil_insights.outlook(farm_data)
 
 
 @router.get('/plots/{plot_id}/irrigation')

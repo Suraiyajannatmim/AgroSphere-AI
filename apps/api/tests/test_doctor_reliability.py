@@ -77,3 +77,21 @@ def test_local_crop_mismatch_checks_full_photo_without_forcing_a_diagnosis(monke
         assert result['rejection_reason'] == 'conflicting_leaf_views'
     else:
         assert not result.get('pattern_hint')
+
+
+@pytest.mark.parametrize('crop', ['rice', 'maize', 'bell_pepper'])
+def test_explicit_supported_leaf_has_local_outage_fallback(monkeypatch, tmp_path, unavailable, crop):
+    expected = {'crop':crop, 'classification':{'abstained':True}, 'model':{'available':True}}
+    def infer(self, image, selected):
+        assert selected == crop
+        return expected
+    monkeypatch.setattr(DoctorRegistry, 'infer', infer)
+    result = DoctorRegistry(tmp_path).screen_with_vision(Image.effect_noise((240,240), 70).convert('RGB'),crop,'leaf','en')
+    assert result == {**expected,'fallback_reason':'vision_unavailable'}
+
+
+def test_auto_crop_never_uses_expanded_fallback(monkeypatch, tmp_path, unavailable):
+    monkeypatch.setattr(DoctorRegistry,'infer',lambda *_: pytest.fail('Unknown crop cannot use a local model'))
+    with pytest.raises(HTTPException) as error:
+        DoctorRegistry(tmp_path).screen_with_vision(Image.effect_noise((240,240), 70).convert('RGB'),'auto','leaf','en')
+    assert error.value.status_code == 429

@@ -76,7 +76,9 @@ export async function verifyDeployment(
   }={},
 ){
   const api=backendUrl(env.NEXT_PUBLIC_API_URL);
-  const origin=env.DEPLOY_PRIME_URL||env.URL;
+  // Production visitors use the canonical site URL, not a version-specific deploy URL.
+  // Preview and branch deploys must still pass CORS for their own origin.
+  const origin=env.CONTEXT==='production' ? (env.URL||env.DEPLOY_PRIME_URL) : (env.DEPLOY_PRIME_URL||env.URL);
   const host=new URL(api).hostname;
 
   // DNS special-use check for hostnames (OP-04). Literal IPs already rejected in backendUrl.
@@ -114,7 +116,7 @@ export async function verifyDeployment(
       const data=await response.json();
       if(data.status!=='ok')throw new Error('Backend did not return the AgroSphere health response.');
       if(origin && response.headers.get('access-control-allow-origin')!==new URL(origin).origin){
-        throw new Error('Backend CORS_ORIGINS must include this Netlify site origin before browser uploads and sign-in can work.');
+        throw new Error(`Backend CORS_ORIGINS must include ${new URL(origin).origin} before browser uploads and sign-in can work.`);
       }
       return {api, healthy:true, cors_checked:Boolean(origin), attempts_used: attempt+1};
     }catch(error){

@@ -1,6 +1,8 @@
+'use client';
+
 import Link from 'next/link';
 import type {ReactNode} from 'react';
-import {ArrowRight, ArrowUpRight, Bell, Camera, Droplet, History, Info, ListChecks, MapPin, NotebookPen, ShoppingBasket, Sprout} from 'lucide-react';
+import {ArrowRight, ArrowUpRight, Bell, Camera, Droplet, History, Info, ListChecks, MapPin, NotebookPen, ShoppingBasket, Sprout, ScanLine, CalendarDays, ChartNoAxesCombined, Wallet, MessageCircle, BookOpen, Download} from 'lucide-react';
 import type {Action, Farm, Plot} from '@/lib/types';
 import {FarmToMarket} from './farm-to-market';
 type Props = {
@@ -27,7 +29,7 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,weather,
         <div className="field-cover-content">
           <h1 id="field-cover-title">{t('My farm','আমার খামার')}</h1>
           {location && <div className="field-location"><MapPin size={16} aria-hidden/>{location}</div>}
-          <p>{t('Check a tomato or potato photo to see what to look for next.','টমেটো বা আলুর ছবি দিয়ে জেনে নিন এরপর কী দেখবেন।')}</p>
+          <p>{t('Scan crop photos, understand your soil and plan the next farm task.','ফসলের ছবি পরীক্ষা, মাটির তথ্য ও পরবর্তী কৃষিকাজের পরিকল্পনা করুন।')}</p>
           <Link href={link('agrodoctor')} className="btn field-cover-action">
             <Camera size={19} aria-hidden/>{t('Check a photo','ছবি পরীক্ষা করুন')}<ArrowUpRight size={18} aria-hidden/>
           </Link>
@@ -41,6 +43,26 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,plotControl,weather,
         </div>}
       </section>
       {weather}
+      <section className="panel competition-toolkit">
+        <div className="toolkit-heading"><div><h2>{t('Your farm toolkit','খামারের সরঞ্জাম')}</h2><p>{t('From field observations to everyday decisions.','জমির পর্যবেক্ষণ থেকে প্রতিদিনের সিদ্ধান্ত।')}</p></div></div>
+        <div className="competition-tool-grid">
+          {[
+            ['agrodoctor',Camera,'Crop doctor','ফসল পরীক্ষা','Photo-based screening','ছবি দিয়ে পরীক্ষা'],
+            ['farm-tools#soil',Sprout,'Soil intelligence','মাটির তথ্য','Soil, satellite & NPK','মাটি, উপগ্রহ ও NPK'],
+            ['farm-tools#irrigation',Droplet,'Water planner','সেচ পরিকল্পনা','Liters and pump time','পানি ও পাম্পের সময়'],
+            ['farm-tools#calendar',Bell,'Calendar & alerts','পঞ্জিকা ও সতর্কতা','Reminders and crop tasks','রিমাইন্ডার ও কৃষিকাজ'],
+            ['farm-tools#season',CalendarDays,'Season planner','মৌসুম পরিকল্পনা','Recurring field tasks','পুনরাবৃত্ত কৃষিকাজ'],
+            ['farm-tools#report',ChartNoAxesCombined,'Farm report','খামারের প্রতিবেদন','Performance and downloads','কার্যক্রম ও ডাউনলোড'],
+            ['farm-tools#ledger',Wallet,'Profit planner','লাভের হিসাব','Income and expenses','আয় ও ব্যয়'],
+            ['farm-tools#offline',Download,'Offline copy','অফলাইন কপি','Prepare saved records','সংরক্ষিত তথ্য প্রস্তুত করুন'],
+          ].map(([path,Symbol,en,bn,description,descriptionBn])=>{
+            const TileIcon=Symbol as typeof Camera;
+            return <Link key={String(path)} href={link(String(path))} className="competition-tool"><span className="tool-tile-icon"><TileIcon size={23} aria-hidden/></span><span><strong>{t(String(en),String(bn))}</strong><small>{t(String(description),String(descriptionBn))}</small></span><ArrowRight className="tool-tile-arrow" size={17} aria-hidden/></Link>;
+          })}
+          <button type="button" className="competition-tool" onClick={()=>window.dispatchEvent(new CustomEvent('agrosphere:open-farmer-chat',{detail:{plotId:plot?.id}}))}><span className="tool-tile-icon"><MessageCircle size={23} aria-hidden/></span><span><strong>{t('AI farmer assistant','AI কৃষি সহায়ক')}</strong><small>{t('Voice and text','কথা ও লেখা')}</small></span><ArrowRight className="tool-tile-arrow" size={17} aria-hidden/></button>
+          <a className="competition-tool" href="/offline-farm.html"><span className="tool-tile-icon"><BookOpen size={23} aria-hidden/></span><span><strong>{t('Offline notebook','অফলাইন খাতা')}</strong><small>{t('Read saved records','সংরক্ষিত তথ্য পড়ুন')}</small></span><ArrowRight className="tool-tile-arrow" size={17} aria-hidden/></a>
+        </div>
+      </section>
       <section className="farm-shortcuts" aria-labelledby="farm-shortcuts-title">
         <h2 id="farm-shortcuts-title">{t('Farm tools','খামারের কাজ')}</h2>
         <div className="farm-shortcut-list">

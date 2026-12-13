@@ -106,6 +106,7 @@ test('farm cards open the right plots and plot tools use the chosen plot',async(
   expect(response.ok()).toBeTruthy();
   const plot=await response.json();
   expect(plot.farm_id).toBe(farm.id);
+  await page.getByRole('dialog').getByText('Done').click();
   await expect(page).toHaveURL(/\/en\/dashboard#plot-weather$/);
   await expect(page.getByRole('combobox',{name:'Select plot'})).toHaveValue(plot.id);
 
@@ -119,6 +120,7 @@ test('farm cards open the right plots and plot tools use the chosen plot',async(
   await row.getByLabel('Plot name').fill('South field');
   await row.getByLabel('Crop stage').selectOption('Harvest');
   await row.getByRole('button',{name:'Save plot details'}).click();
+  await page.getByRole('dialog').getByText('Done').click();
   const savedRow=plots.getByRole('article',{name:'South field'});
   await expect(savedRow).toContainText('Potato · 1.5 acres · Harvest');
   const saved=await (await request.get(api+'/plots/'+plot.id,{headers})).json();

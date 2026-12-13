@@ -11,6 +11,9 @@ from pathlib import Path
 # Tests must never inherit a checkout's live SMS credentials or database settings.
 os.environ['PYTHON_DOTENV_DISABLED'] = '1'
 os.environ.pop('GROQ_API_KEY', None)
+for key in list(os.environ):
+    if key.startswith(('TWILIO_', 'SMTP_', 'RAIN_', 'CONTACT_DELIVERY_')):
+        os.environ.pop(key, None)
 
 API_DIR = Path(__file__).resolve().parents[1]
 if str(API_DIR) not in sys.path:

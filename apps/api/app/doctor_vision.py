@@ -236,6 +236,15 @@ def inspect_photo(image: Image.Image, crop: str, part: str, language: str,
     }
     result = _request_assessment(payload)
 
+    # An unrelated subject must not carry a crop name, treatment or provider speculation.
+    if result.outcome == 'unrelated':
+        bn = language == 'Bangla'
+        reason = 'ফসলের অংশ চেনা যায়নি।' if bn else 'No identifiable crop part in this photo.'
+        tip = 'একটি পাতা বা ফলের স্পষ্ট ছবি দিন।' if bn else 'Retake a clear photo of one leaf or harvested item.'
+        result = Assessment(outcome='unrelated', part='unknown', crop_match='unknown',
+                            subject='অজানা' if bn else 'Unknown', pattern=reason, marker='nonspecific',
+                            signs=[reason], explanation=reason, uncertainty=reason, next_steps=[tip])
+
     if result.outcome == 'possible_condition' and result.marker == 'nonspecific':
         result.distinguishing_sign = None
         if result.condition:

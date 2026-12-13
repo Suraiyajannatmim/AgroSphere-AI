@@ -1,0 +1,67 @@
+/* Competition presentation layer: uses existing bundled Epilogue / Noto Sans Bengali. */
+.farmer-shell .farm-workspace-main {padding-bottom: 110px;}
+.farmer-shell .farm-page-heading h1 {font-weight:750;letter-spacing:-.045em;}
+:lang(bn) .farmer-shell .farm-page-heading h1 {letter-spacing:0;}
+.farmer-shell .panel {border-radius:16px;}
+.farmer-shell .panel :is(h2,h3) {font-weight:700;}
+.farmer-shell .competition-toolkit {padding:clamp(16px,2.5vw,28px);}
+.toolkit-heading h2 {margin-bottom:5px;}
+.toolkit-heading p {margin-bottom:18px;}
+.competition-tool-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:12px;}
+.farmer-shell .competition-tool {display:flex;align-items:center;text-align:start;gap:12px;min-width:0;min-height:84px;background:var(--surface);border:1px solid var(--line);border-radius:13px;padding:13px;transition:background .15s,border-color .15s;}
+.farmer-shell .competition-tool:hover {background:var(--mint);border-color:var(--control-line);}
+.competition-tool>span:nth-child(2) {min-width:0;flex:1;}
+.competition-tool strong,.competition-tool small {display:block;overflow-wrap:anywhere;}
+.competition-tool strong {font-size:.94rem;font-weight:700;line-height:1.35;}
+.competition-tool small {color:var(--muted);font-size:.78rem;line-height:1.45;margin-top:4px;}
+.tool-tile-icon {width:43px;height:43px;display:grid;place-items:center;border-radius:11px;background:var(--mint);color:var(--text);flex:none;}
+.tool-tile-arrow {color:var(--muted);}
+.soil-studio {display:grid;gap:16px;min-width:0;}
+.soil-studio .panel {margin:0;}
+.soil-hero {position:relative;overflow:hidden;isolation:isolate;background:#163d32;color:#f5fff6;border:1px solid #315c49;border-radius:19px;padding:clamp(22px,4vw,40px);display:flex;align-items:center;justify-content:space-between;gap:18px;}
+.soil-hero-copy {min-width:0;max-width:690px;}
+.soil-kicker {display:flex;align-items:center;gap:8px;color:#cee8ad;font-size:.75rem;font-weight:700;letter-spacing:.07em;margin-bottom:13px;}
+.soil-hero h2 {font-size:clamp(1.65rem,3vw,2.35rem);line-height:1.2;margin:0 0 10px;color:#f5fff6;}
+.soil-hero p {color:#dbecdf;margin:0 0 20px;max-width:48ch;}
+.soil-location {display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:#dbead9;font-size:.82rem;overflow-wrap:anywhere;}
+.soil-hero-symbol {display:grid;place-items:center;position:relative;flex:none;width:120px;height:120px;border:1px solid #cde5b44f;border-radius:30px;color:#d0e7b5;background:#ffffff0a;}
+.soil-hero-symbol svg+svg {position:absolute;top:12px;right:10px;}
+.soil-actions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.farmer-shell .soil-actions :is(a,button) {display:flex;align-items:center;gap:10px;justify-content:flex-start;text-align:start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;font-size:.9rem;font-weight:650;min-height:58px;}
+.soil-actions :is(a,button) span {flex:1;}
+.farmer-shell .soil-actions :is(a,button):hover {background:var(--mint);}
+.soil-section-head {display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;}
+.soil-section-head h3 {margin:0 0 5px;display:flex;align-items:center;gap:8px;}
+.soil-section-head small,.soil-timestamp {color:var(--muted);font-size:.8rem;}
+.soil-metrics {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0 0 14px;}
+.soil-metrics>div {border:1px solid var(--line);border-radius:12px;background:var(--mint);padding:16px;min-width:0;}
+.soil-metrics dt {font-size:.86rem;line-height:1.45;color:var(--muted);}
+.soil-metrics dd {font-size:clamp(1.4rem,2.6vw,2rem);font-weight:750;line-height:1.3;letter-spacing:-.035em;margin:8px 0 5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.soil-metrics dd span {font-size:.8rem;font-weight:600;letter-spacing:0;}
+.soil-metrics small {font-size:.73rem;color:var(--muted);line-height:1.5;display:block;}
+.soil-moisture {grid-template-columns:repeat(auto-fit,minmax(130px,1fr));}
+.soil-empty {display:flex;align-items:center;gap:14px;border:1px dashed var(--line);border-radius:12px;padding:16px;color:var(--muted);background:var(--canvas);}
+.soil-empty strong {color:var(--text);font-weight:650;}
+.soil-empty p {margin:4px 0 0;}
+.soil-details {border-top:1px solid var(--line);padding-top:12px;margin-top:16px;}
+.soil-details summary {font-size:.85rem;cursor:pointer;color:var(--muted);font-weight:650;}
+.soil-details p {font-size:.84rem;margin:10px 0;}
+.soil-details a {text-decoration:underline;text-underline-offset:3px;font-size:.82rem;}
+.soil-feature {scroll-margin-top:24px;}
+.soil-feature>h3 {margin-bottom:8px;}
+.farmer-shell .farm-tool-tabs {gap:7px;flex-wrap:wrap;}
+.farmer-shell .farm-tool-tabs a {border-radius:10px;}
+@media(max-width:720px){.soil-actions {grid-template-columns:1fr;}.soil-metrics {grid-template-columns:repeat(2,minmax(0,1fr));}.soil-hero-symbol {display:none;}.soil-hero {padding:22px;}.farmer-shell .farm-workspace-main{padding-bottom:120px;}}
+@media(max-width:380px){.soil-metrics {grid-template-columns:1fr;}}
+@media(prefers-reduced-motion:reduce){.competition-tool {transition:none;}}
+
+/* Final interaction polish */
+.soil-review-actions {display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:12px;margin:14px 0;background:var(--canvas);}
+.soil-review-actions .btn {justify-self:start;}
+.soil-success {padding:12px;border-left:3px solid var(--primary);background:var(--mint);border-radius:8px;}
+.soil-feature .form-grid {gap:14px;}
+.soil-feature .form-grid label {min-width:0;}
+.soil-feature input[type=file] {max-width:100%;padding:12px;background:var(--canvas);border:1px dashed var(--control-line);border-radius:10px;}
+.farmer-shell .soil-feature .checkbox-label {align-items:flex-start;line-height:1.5;}
+.soil-feature form {scroll-margin-top:18px;}
+@media(max-width:640px){.soil-feature .form-grid {grid-template-columns:minmax(0,1fr);}.soil-feature .table-wrap{max-width:100%;overflow-x:auto;}.soil-review-actions .btn {width:100%;}}

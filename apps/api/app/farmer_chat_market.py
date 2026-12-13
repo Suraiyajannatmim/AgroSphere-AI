@@ -7,11 +7,14 @@ import re
 import unicodedata
 from decimal import Decimal
 
+from .services import sale_proceeds
+
 
 _BN_DIGITS = "০১২৩৪৫৬৭৮৯"
 _EN_DIGITS = "0123456789"
 _NUMBER = re.compile(r"(?<![\d.])[+-]?\d+(?:\.\d+)?(?![\d.])")
 _SIDES = ("near", "far", "extra")
+BUYER_ROLE = re.compile(r"\b(?:buyer|kreta)\s+[ab]\b|(?:এক|প্রথম|দ্বিতীয়) ক্রেতা|ক্রেতা\s+(?:এ|বি)(?![\u0980-\u09ff])", re.I)
 
 # Convert unit, role, and expense words to a small vocabulary. Names and other
 # text survive, so unknown numbers aren't silently turned into money or weights.
@@ -42,12 +45,23 @@ _VOCAB = {
 
 def _normalize(message: str) -> str:
     text = unicodedata.normalize("NFKC", message.lower()).translate(str.maketrans(_BN_DIGITS, _EN_DIGITS))
+    text = re.sub(r"ক্রেতা\s+(এ|বি)(?![\u0980-\u09ff])", lambda m: "buyer a" if m[1] == "এ" else "buyer b", text)
+    text = re.sub(r"\bkreta\s+([ab])\b", r"buyer \1", text)
+    # "One buyer ... the other" assigns parties only as a pair.
+    if "এক ক্রেতা" in text and "অন্যজন" in text:
+        text = text.replace("এক ক্রেতা", "প্রথম ক্রেতা").replace("অন্যজন", "দ্বিতীয় ক্রেতা")
     text = re.sub(r"(?<=\d),(?=\d{3}(?:\D|$)|\d{2},\d{2,3}\b)", "", text)
     for word, pattern in _VOCAB.items():
         text = re.sub(unicodedata.normalize("NFKC", pattern), f" {word} ", text, flags=re.I)
     text = re.sub(r"\b(?:transport\s*(?:and|ও|এবং|\+)\s*handling|handling\s*(?:and|ও|এবং|\+)\s*transport)\b",
                   " combined ", text)
-    return re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\beach transport cost (\d+(?:\.\d+)?)\s*(?:tk)?(?=\s*[.?!।]|$)",
+                  r"near transport \1 tk. far transport \1 tk", text)
+    # Excluding *other* charges is not a replacement bill for either buyer.
+    return re.sub(r"\b(?:all )?other cost (?:are |is )?(?:zero|equal|0(?:\.0+)?)(?!\d|\.\d)|"
+                  r"\bzero other cost\b|(?:আর |অন্য )?(?:কোনো|কোন|অন্য) cost zero|"
+                  r"\bar (?:kono )?cost (?:nei|nai)\b", " ", text)
 
 
 def _decimal(value) -> Decimal | None:
@@ -172,6 +186,7 @@ def _read_sentence(sentence: str, state: dict, slots: dict, pending: str) -> boo
         if re.match(r"\s*kg\b(?!\s*each)", after) and not re.search(r"\b(?:tk|per)\s*$", before):
             if value > 0:
                 state["quantity_kg"] = _plain(value)
+                state.pop("loss_pct", None)
             else:
                 state.pop("quantity_kg", None)
             recognized = True
@@ -290,6 +305,8 @@ def _reply(state: dict, bn: bool) -> str:
     if "quantity_kg" not in state:
         return ask("quantity_kg", "How many kg will you sell to the buyer you choose?", "একজন ক্রেতার কাছে মোট কত কেজি বিক্রি করবেন?")
     qty = Decimal(state["quantity_kg"])
+    if "loss_pct" in state:
+        qty *= 1 - Decimal(state["loss_pct"]) / 100
     price = _difference(state, "price", qty)
     if price is None:
         known = _existing_side(state, "price")
@@ -318,7 +335,16 @@ def _reply(state: dict, bn: bool) -> str:
                        f"{party} বেছে নিলে মোট {label} কত টাকা?")
         return ask("extra_" + kind, f"How much extra {label} in BDT would {second} cost for the whole load? Enter 0 if the costs are equal.",
                    f"পুরো চালান {second} বেছে নিলে বাড়তি {label} কত টাকা? সমান হলে ০ বলুন।")
-    net = qty * price - sum(costs.values())
+    # Compare settled receipts, not a rounded difference of raw bids.
+    balances = []
+    for side in ("near", "far"):
+        bid = _amount(state, side, "price", qty)
+        expenses = [_amount(state, side, kind, qty) for kind in costs]
+        if bid is not None and all(n is not None for n in expenses):
+            _, balance = sale_proceeds(qty, bid, sum(expenses))
+            balances.append(balance)
+    raw_difference = qty * price - sum(costs.values())
+    net = balances[1] - balances[0] if len(balances) == 2 else raw_difference
     winner = second if net > 0 else first
     money = "৳" + digits(abs(net))
     if net == 0:
@@ -326,31 +352,59 @@ def _reply(state: dict, bn: bool) -> str:
     else:
         result = local(f"{winner[0].upper() + winner[1:]} leaves you {money} more.", f"{winner} বেছে নিলে {money} বেশি হাতে থাকবে।")
     unit = local("kg", "কেজি")
+    if "loss_pct" in state:
+        loss = digits(Decimal(state["loss_pct"]))
+        result += local(f" After {loss}% loss, both buyers receive {digits(qty)} kg.",
+                        f" {loss}% ক্ষতির পর দুই ক্ষেত্রেই বিক্রির ওজন {digits(qty)} কেজি।")
     expense = " + ".join(taka(n) for n in costs.values())
     if len(costs) > 1 or expense.startswith("−"):
         expense = f"({expense})"
     math = f"{digits(qty)} {unit} × {taka(price)}/{unit} − {expense} = {taka(net)}"
+    if net != raw_difference:
+        math = f"{taka(balances[1])} − ({taka(balances[0])}) = {taka(net)}"
+        result += local(" Each receipt is rounded to the nearest poisha.", " প্রতিটি বিক্রির অঙ্ক নিকটতম পয়সায় ধরা হয়েছে।")
     result += local(f" The difference for {second} compared with {first} is {math}.",
                     f" {first} থেকে {second} বেছে নিলে পার্থক্য {math}।")
-    balances = []
-    for side in ("near", "far"):
-        bid = _amount(state, side, "price", qty)
-        expenses = [_amount(state, side, kind, qty) for kind in costs]
-        if bid is not None and all(n is not None for n in expenses):
-            balances.append(digits(qty * bid - sum(expenses)))
     if len(balances) == 2:
-        result += local(f" After your listed expenses, {first} pays ৳{balances[0]} and {second} pays ৳{balances[1]}.",
-                        f" আপনার জানানো খরচ বাদে {first} থেকে ৳{balances[0]} এবং {second} থেকে ৳{balances[1]} পাবেন।")
+        result += local(f" After your listed expenses, {first} pays {taka(balances[0])} and {second} pays {taka(balances[1])}.",
+                        f" আপনার জানানো খরচ বাদে {first} থেকে {taka(balances[0])} এবং {second} থেকে {taka(balances[1])} পাবেন।")
+    # A fixed-cost crossing point is invalid when a charge scales with weight.
+    if price and not any(k.endswith('_per_kg') and 'price' not in k for k in state):
+        crossing = sum(costs.values()) / price
+        if crossing > 0:
+            weight = digits(crossing.quantize(Decimal('0.001')))
+            if weight not in ('0', '০'):
+                result += local(f" With fixed costs the offers break even at about {weight} kg sold.",
+                                f" খরচ অপরিবর্তিত থাকলে প্রায় {weight} কেজি বিক্রিতে দুই দরে সমান টাকা পাবেন।")
     return result + local(" This assumes other costs are equal.", " অন্য খরচ দুই দিকে সমান ধরা হয়েছে।")
+
+
+_SHARED_LOSS = re.compile(
+    r"(?:\bboth (?:buyers )?(?:lose|have (?:a )?loss of) |দুই ক্ষেত্রেই |উভয় ক্ষেত্রে )"
+    r"(?P<pct>\d+(?:\.\d+)?)\s*%(?: ক্ষতি| নষ্ট)?", re.I)
 
 
 def calculate_market_turn(message: str, previous: dict, locale: str, slots: dict | None = None) -> tuple[dict, str] | None:
     text = _normalize(message)
+    # Only a single, explicitly shared loss can be applied to both sales.
+    text = re.sub(r"(?<=\d)\s*(?:percent\b|শতাংশ)", "%", text)
+    loss = _SHARED_LOSS.search(text)
+    ambiguous_loss = False
+    if '%' in text and re.search(r"\b(?:loss|lose|loses|spoilage)\b|ক্ষতি|নষ্ট", text):
+        pct = _decimal(loss['pct']) if loss else None
+        ambiguous_loss = text.count('%') != 1 or pct is None or not 0 <= pct < 100
+        if not ambiguous_loss:
+            text = _SHARED_LOSS.sub(' ', text)
     fresh = bool(re.search(r"\bnew (?:market )?(?:compare|scenario|case)\b|নতুন (?:compare|হিসাব)", text))
+    # With a new load and two explicit prices, require fresh expenses too.
+    if previous and re.search(r"\bnear\b", text) and re.search(r"\bfar\b", text):
+        supplied = {}
+        _read_inputs(text, supplied, {})
+        fresh |= {"quantity_kg", "near_price_per_kg", "far_price_per_kg"} <= supplied.keys()
     if fresh:
         previous = {}
     state = dict(previous)
-    if re.search(r"\b(?:buyer|market)\s+[ab]\b|\b(?:first|second)\s+buyer\b", message, re.I) or (
+    if BUYER_ROLE.search(message) or re.search(r"\bmarket\s+[ab]\b|\b(?:first|second)\s+buyer\b", message, re.I) or (
             "buyer" in text and not re.search(r"\b(near|far)\b", text)):
         state["buyers"] = True
     subject = re.search(r"\b(?:market|buyer|price|handling|transport|combined|sell|tk)\b", text)
@@ -368,6 +422,14 @@ def calculate_market_turn(message: str, previous: dict, locale: str, slots: dict
             _save(state, side, unassigned["kind"], unassigned["rate"], Decimal(unassigned["value"]))
             return state, _reply(state, locale.startswith("bn"))
     recognized = _read_inputs(text, state, slots or {})
+    if ambiguous_loss or ((loss or "loss_pct" in state) and ("quantity_kg" not in state or any(
+            k.endswith("_per_kg") and "price" not in k for k in state))):
+        return {}, ("ক্ষতির পর প্রতিটি ক্রেতার জন্য বিক্রির ওজন কেজিতে এবং মোট খরচ টাকায় দিয়ে আবার তুলনা করুন।"
+                    if locale.startswith("bn") else
+                    "Please compare again with the kg sold after loss and total expenses for each buyer.")
+    if loss:
+        state["loss_pct"] = _plain(pct)
+        recognized = True
     if not recognized and not comparison:
         return None
     return state, _reply(state, locale.startswith("bn"))

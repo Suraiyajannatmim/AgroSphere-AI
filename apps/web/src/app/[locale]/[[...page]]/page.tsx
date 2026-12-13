@@ -4,7 +4,7 @@ import Workspace from '@/components/workspace';
 const VALID_LOCALES = new Set(['en', 'bn']);
 const VALID_PAGES = new Set([
   'dashboard','agrodoctor','market','agrorescue','action-center',
-  'marketplace','farms','farm-tools','history','transparency','devices','settings','landing','admin',
+  'marketplace','farms','farm-tools','history','transparency','devices','settings','plans','landing','admin',
 ]);
 
 export default async function Page({

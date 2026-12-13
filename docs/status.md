@@ -1,3 +1,62 @@
+## District weather and public subscriptions · 14 December 2026
+
+The dashboard uses a consented farm location first. For a registered farmer without a pin, it can request a district estimate from GET /api/v1/weather/plots/{plot_id}/district. The service checks ownership and sends only a public district point to the weather providers. The 64 district points in app/district_points.json use the same IDs and licensed snapshot as the Bangladesh selector. Unsupported districts still require a pin. Provider errors offer retry. The estimate never changes the farm, generates alerts or writes plot readiness history. Demo farms retain their sample label.
+
+Visitors can open /en/plans or /bn/plans from sign-in, and signed-in users can also open the comparison from navigation or Settings. Add ?for=customer to share the buyer comparison. GET /api/v1/subscription/plans exposes only role-specific plan information and the payment preview flag. Trial activation and preference changes still require signed-in confirmation. Current features stay free. Farmer and customer previews show a ৳0 trial, ৳49/month Standard and ৳99/month Premium. The payment logos are illustrative. No merchant verification is claimed.
+
+Verification covered 514 API tests, 115 unit tests and 77 Chromium tests. The production build and type check passed. ESLint reported eight warnings and zero errors. The API suite reported four warnings.
+
+## Combined farmer experience · 13 December 2026
+
+The local working tree builds on the [buyer and chat evidence](competition/decision-evidence.md), [harvest and screening work](competition/harvest-and-screening.md) and free Farmer Pro report at commit `312a3e5`. Existing home, navigation, account styles and sign-up flow remain in place. The directory and detail views now include the area hierarchy and all-farm acreage. The plot popup precedes normal navigation. Settings and History include rain preferences. The sign-in form opens a password recovery dialog.
+
+Farmers reach the plan comparison through Settings → Farmer Pro · Free → Manage subscription. Customers use Marketplace → Account. The free cash summary keeps its own opt-in. Neither the one-time trial nor the paid preference changes that membership or marketplace checkout.
+
+See [implementation, configuration and verification](five-features.md). The new schema is additive. Delivery defaults off, and local outbox tests do not verify live SMS or email. Ward entry is manual. No online payment, remote deployment or production database migration was performed.
+
+The combined build passed 512 API tests, 115 web unit tests and 76 Chromium tests, plus the production build and TypeScript checks. ESLint reported eight warnings and zero errors. The API suite had four warnings. SQLite migration checks passed on a fresh database and an older schema fixture with a saved membership. Previous entries below describe earlier versions.
+
+## Free Farmer Pro membership · 13 December 2026
+
+The [pilot and evidence plan](competition/business-impact-plan.md) covers participation, cash reporting and the funding hypothesis. This review branch includes one farmer Settings link and a new page at `/en/settings/subscription` and `/bn/settings/subscription`. Existing features remain free. There is no checkout, payment integration, expiry or automatic upgrade.
+
+- Deploy the API before the web build. Authenticated farmers use GET and PUT on `/api/v1/farmer-pro`. A free membership uses an existing account-owned record, requiring no database migration or new environment variables. Leaving deletes just that membership. The ledger is unchanged.
+- To check the release, open a demo farm, select Settings → Farmer Pro → Join for free, add a ledger item, return to the report and reload. Leave and verify the original entry is still in Farm records. The demo requires demo login to be enabled. Demo sessions expire independently of membership.
+- Local checks passed for 498 API tests (four warnings), 113 web tests, the production build, type checking and 71 Chromium tests. Web lint retained eight existing warnings with no errors. The new component and browser test passed targeted lint. Automated checks used isolated accounts and local crop bundles.
+- Browser coverage includes a 360-pixel Bangla viewport in Asia/Dhaka and an English desktop viewport in America/Los_Angeles. These simulated time zones do not verify international network availability. The report uses BDT and Bangladesh dates everywhere. New personal accounts still need a supported national ID. No paid demand, revenue, production rollout or overseas field trial is claimed.
+
+## Harvest and screening follow-up · 13 December 2026
+
+See [worked examples, evaluation results and release checks](competition/harvest-and-screening.md). The same review branch includes both rounds of API work. The web changes in this round are browser tests only. No deployment or production data changes were made.
+
+- Farmer Chat connects a saved AgroRescue plan with the same plot's weather, photo and Field Watch status in English, Bengali and selected Banglish phrases. It calculates the hypothetical margin, required later price and loss ceiling from declared inputs. The calculation cannot predict market changes or crop damage.
+- Cloud screening checks image quality before upload and rejects unusable second photos without replacing the first. An unrelated photo cannot inherit a speculative crop or provider advice. Local weights were exercised on 752 archived images. The separate potato stress sample received zero named results out of 300, including 100 from supported categories. External performance remains unestablished.
+- Chat preserves recorded market rows, checks selected measurements against cited text and labels the forecast provider. These checks cover explicit numeric formats and cannot detect every unsupported statement. Weather calls for independent locations can proceed concurrently. Field Watch separates worker delay, provider trouble and stale imagery.
+- The local production web build, type checking, all 113 web tests and all 69 Chromium tests passed. The browser suite passed twice using the pinned local crop bundles. Five obsolete browser checks now exercise the corresponding current workflow, including no submission with an unavailable model and automatic detection for unsaved previews. Three screening flows that previously failed now run with the local models installed. Whole-project web lint retained eight existing warnings and no errors. Changed browser files passed ESLint.
+- Local decision benchmark rerun passed 48/48 requests. The pilot tool passed three tests. The independent concurrency script verified all users in 1, 5 and 20 user runs. The local database and media recovery exercise used synthetic records. Docker was unavailable on this host. No hosted capacity, production restore, real satellite capture, live provider accuracy, independent field study or partner commitment is claimed.
+
+The final full API run passed 494 tests with four warnings, including the synthetic restoration drill, reference checks, concurrent weather requests and harvest calculations. The earlier browser failures below describe the first round with missing weights. The release checks above supersede that result.
+
+## Farmer decisions · 13 December 2026
+
+Prepared against deployment revision `8c27395`. The changes are limited to the API, test files, offline evaluation scripts and documentation. The frontend source, public assets, deployed services and production data remain unchanged. The existing English site accepted a normal sign-in and sign-out. The live check covered access only. All new decision tests used synthetic records on a local build.
+
+See [the initial plan](competition/backend-improvement-plan.md) and [reproduction steps and pilot protocol](competition/decision-evidence.md). The chat, comparison service and AgroRescue share settlement arithmetic. For the two audited prompts the example leaves ৳3,900 with A and ৳3,700 with B. Saved, simulated and unavailable rain evidence are handled separately. Only the most recent eight open tasks can appear in a chat summary. Superseded rain tasks are archived. No schema migration or new setting is required.
+
+### Verification
+
+- The full API run passed 465 tests with four warnings. After extending shared-loss handling and adding seven cases, the focused chat and buyer run passed 80 tests, including overlapping checks. All three offline pilot tests passed.
+- The in-process benchmark passed 48 of 48 requests across 12 distinct synthetic cases on four demo accounts. One local run measured p50 of 51.46 ms and p95 of 79.26 ms. These measurements exclude network transit, hosted cold starts and external inference. They do not establish model accuracy, adoption, revenue or scale.
+- Web unit tests passed 113 of 113. Production build and type checking passed. Lint reported eight pre-existing warnings and zero errors. The new browser file also passed lint independently.
+- The last full Chromium run passed 59 of 68. A preceding run passed 60 of 68. The focused rerun passed all 13 checks for both new bilingual cases, farmer chat, rescue and the two intermittent doctor cases at lines 243 and 280 of doctor.spec.ts. The latest full run timed out at line 243.
+- Eight failures reproduced using the original API at `8c27395` with the same unchanged frontend. Doctor copilot lines 6 and 62 cover a local leaf upload and photo-check text. Doctor farmer line 26 expects a screening plot selector. Doctor lines 61 and 156 cover plot switching and the unavailable model. Journey line 2 waits for the screening button. Flood line 22 expects different unavailable-forecast wording. Irrigation line 5 expects no numeric field. The test environment has no local model weights or cloud credentials. Reconcile these expectations with the current product and repeat with configured screening before declaring a fully passing release.
+
+The deployment owner must merge the change and redeploy the API. Repeat the two prompts and the forecast check against that revision before reporting live results. Keep the separate sign-in startup patch under independent review. This branch does not include that frontend change.
+
+## Proposed cloud persistence patch · December 2026
+
+External PostgreSQL and private Supabase Storage replace disposable hosted data. Local storage remains supported. Live deployment, full API/UI/build/E2E tests, migration of existing files and free hosting capacity are not verified. Field Watch requires a separate running worker. Storage deletion failures after database commits require operator cleanup.
+
 ## Sign-in, signup, and profile editing · 5 December 2026
 
 Signup allows users to skip the profile photo. Account owners can edit their name, age, gender, address and national ID and add, replace or remove their photo from My account. Profile images are re-encoded without metadata and stored with the existing encrypted signup data. The profile endpoint never returns the national ID value. Sign-in contact and password remain account credentials, with account role managed separately.

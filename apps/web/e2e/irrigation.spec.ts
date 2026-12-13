@@ -36,7 +36,8 @@ test('the selected plot shows an automatic weather-based irrigation outlook', as
     await expect(planner.getByRole('region', {name:'Water needed today'})).toContainText('17,000 liters');
     await expect(planner.getByRole('region', {name:'7-day water outlook'})).toContainText('35,000 liters total');
     await expect(planner.getByRole('list', {name:'Estimated daily water needs'}).getByRole('listitem')).toHaveCount(7);
-    await expect(planner.getByRole('spinbutton')).toHaveCount(0);
+    await expect(planner.getByRole('region', {name:'Water needed today'}).getByRole('spinbutton')).toHaveCount(0);
+    await expect(planner.getByRole('spinbutton', {name:'Target net water depth (mm)'})).toHaveCount(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
 
     rainScenario = 'light';

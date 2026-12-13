@@ -199,3 +199,20 @@ def test_legacy_compat_and_migrations_preserve_existing_rows(tmp_path, use_compa
         assert db.execute(text('SELECT COUNT(*) FROM records')).scalar() == 1
         assert db.execute(text("SELECT role FROM users WHERE id='legacy'")).scalar() == 'farmer'
     engine.dispose()
+
+
+def test_session_controls_keep_current_and_other_accounts(auth):
+    client, _ = auth
+    first = register(client).json()
+    second = client.post('/api/v1/auth/login', json={'email':'farmer@example.com','password':'strong-password-42'}).json()
+    other = register(client, email='other@example.com').json()
+    def headers(body):
+        return {'Authorization':'Bearer ' + body['token']}
+    assert client.get('/api/v1/auth/sessions').status_code == 401
+    assert client.delete('/api/v1/auth/sessions/others').status_code == 401
+    assert client.get('/api/v1/auth/sessions', headers=headers(first)).json() == {'active_sessions':2}
+    assert client.delete('/api/v1/auth/sessions/others', headers=headers(first)).json() == {'ok':True}
+    assert client.get('/private',headers=headers(first)).status_code == 200
+    assert client.get('/private',headers=headers(second)).status_code == 401
+    assert client.get('/private',headers=headers(other)).status_code == 200
+    assert client.get('/api/v1/auth/sessions',headers=headers(first)).json() == {'active_sessions':1}

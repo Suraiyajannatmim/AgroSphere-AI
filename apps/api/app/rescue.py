@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from .db import Record, User, get_db, now
 from .identity import require_user
-from .services import compute_effective_weather, parse_iso_utc
+from .services import compute_effective_weather, parse_iso_utc, sale_proceeds
 
 
 router = APIRouter(prefix='/api/v1/rescue', tags=['AgroRescue'])
@@ -81,11 +81,11 @@ def _owned(db: Session, user: User, record_id: str, kind: str) -> Record:
     return row
 
 
-def _rows(db: Session, user: User, kind: str, plot_id: str | None = None):
+def _rows(db: Session, user: User, kind: str, plot_id: str | None = None, *, limit: int | None = None):
     query = select(Record).where(Record.owner_id == user.id, Record.kind == kind)
     if plot_id is not None:
         query = query.where(Record.plot_id == plot_id)
-    return db.scalars(query.order_by(Record.created_at.desc(), Record.id.desc()))
+    return db.scalars(query.order_by(Record.created_at.desc(), Record.id.desc()).limit(limit))
 
 
 def _money(value: Decimal) -> str:
@@ -142,7 +142,7 @@ def _quote_date_reason(raw) -> str | None:
 
 def _evidence(db: Session, user: User, plot_id: str, warnings: list[str]) -> dict:
     """Save narrow summaries, excluding photos, personal notes and symptom text."""
-    weather_row = next(iter(_rows(db, user, 'weather', plot_id)), None)
+    weather_row = _rows(db, user, 'weather', plot_id, limit=1).first()
     weather = None
     if weather_row:
         effective = compute_effective_weather(weather_row.payload)
@@ -165,7 +165,7 @@ def _evidence(db: Session, user: User, plot_id: str, warnings: list[str]) -> dic
     else:
         warnings.append('weather_missing')
 
-    case_row = next(iter(_rows(db, user, 'case', plot_id)), None)
+    case_row = _rows(db, user, 'case', plot_id, limit=1).first()
     case = None
     if case_row:
         data = case_row.payload
@@ -237,9 +237,8 @@ def _plan(db: Session, user: User, plot: Record, body: RescueInput) -> dict:
             reasons.append('ready_unknown' if body.ready_to_sell is None else 'not_ready')
         # Round proceeds once to payable currency before subtracting cent costs;
         # the displayed gross - costs must equal the displayed net.
-        gross = Decimal(_money(body.harvested_kg * unit_price))
         costs = None if option.transport_bdt is None else option.transport_bdt + option.handling_bdt + option.fees_bdt
-        net = gross - costs if costs is not None else None
+        gross, net = sale_proceeds(body.harvested_kg, unit_price, costs)
         if costs is None:
             reasons.append('transport_unknown')
             pending = True

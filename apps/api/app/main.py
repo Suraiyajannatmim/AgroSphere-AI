@@ -1,6 +1,9 @@
 """ZYNTRIX AgroSphere AI HTTP API — audit remediation contracts (Phases 1–5)."""
 from __future__ import annotations
 
+import asyncio
+import logging
+from contextlib import suppress
 import csv
 import hashlib
 import io
@@ -37,6 +40,8 @@ from .market_auth import router as auth_router, AuthLimiter
 from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_accounts_enabled, open_identity
 from .local_signup_inbox import LocalSignupInbox
 from .rescue import router as rescue_router
+from . import memberships, contact_codes, rain_alerts
+from .farmer_pro import router as farmer_pro_router
 from .field_watch import RECORD_KINDS as FIELD_WATCH_RECORDS, router as field_watch_router
 from .account_profile import router as account_profile_router
 from .farm_tools import (
@@ -52,6 +57,8 @@ from . import district_prices
 from .district_prices_catalog import COMMODITY_OPTIONS
 from .doctor_context import FarmerContext
 from .doctor_photos import case_photo_paths, decode_photo, read_upload
+from . import media_storage as media
+from .cloud_config import validate_cloud, hosted
 from .doctor_models import CROPS, DoctorRegistry, VisionUnavailable, normalize_crop
 from .schemas import (
     ActionUpdate,
@@ -75,6 +82,7 @@ from .schemas import (
     WatchInput,
     WatchPatch,
 )
+from . import areas, harvest_brief, weather_resilience
 from .services import (
     DemoWeatherProvider,
     Esp32HttpAdapter,
@@ -103,8 +111,21 @@ Image.MAX_IMAGE_PIXELS = 20_000_000
 APP_VERSION = '1.0.0'
 
 
+async def _market_sweep():
+    def sweep():
+        with market_service.transaction() as db:
+            market_service.tick(db)
+    while True:
+        try:
+            await asyncio.to_thread(sweep)
+        except Exception:
+            logging.getLogger(__name__).warning('Marketplace sweep failed; will retry')
+        await asyncio.sleep(30)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_cloud()
     if public_demo_enabled():
         # Concurrent cold starts share the schema but use separate application processes.
         with engine.begin() as connection:
@@ -113,11 +134,19 @@ async def lifespan(app: FastAPI):
     else:
         ensure_compat_schema(engine)
     app.state.instance_id = uuid4().hex
+    app.state.code_limiter = AuthLimiter(window=600, ip_limit=35, identity_limit=15, by_destination=True)
     app.state.market_auth_limiter = AuthLimiter()
     app.state.farmer_chat_limiter = AuthLimiter(ip_limit=60, identity_limit=14, by_destination=True)
     app.state.demo_login_limiter = AuthLimiter(window=3600, ip_limit=30, identity_limit=30)
     app.state.local_signup_inbox = LocalSignupInbox()
-    yield
+    worker = asyncio.create_task(_market_sweep()) if os.getenv('ENABLE_INLINE_MARKET_WORKER') == '1' else None
+    try:
+        yield
+    finally:
+        if worker is not None:
+            worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await worker
 
 
 app = FastAPI(title='ZYNTRIX AgroSphere AI', version=APP_VERSION, lifespan=lifespan)
@@ -132,17 +161,26 @@ app.add_middleware(
 
 @app.middleware('http')
 async def request_headers(request: Request, call_next):
+    started = monotonic()
     request.state.request_id = uuid4().hex
     path = request.url.path.rstrip('/')
     if (public_demo_enabled() and request.method == 'POST' and path.startswith('/api/v1/auth/')
             and path not in {'/api/v1/auth/demo', '/api/v1/auth/logout', '/api/v1/auth/admin/login'}
-            and not (path in {'/api/v1/auth/signup', '/api/v1/auth/password',
-                              '/api/v1/auth/otp/start', '/api/v1/auth/otp/verify'}
+            and not ((path in {'/api/v1/auth/signup', '/api/v1/auth/password',
+                              '/api/v1/auth/otp/start', '/api/v1/auth/otp/verify'} or path.startswith('/api/v1/auth/recovery/'))
                      and hosted_password_accounts_enabled())):
         response = JSONResponse({'message': 'This account action is unavailable on this deployment.'}, status_code=403)
     else:
         response = await call_next(request)
+    elapsed = (monotonic() - started) * 1000
+    if elapsed >= 2000 or response.status_code >= 500:
+        # Only route templates, never account identifiers, coordinates, prompts or file paths.
+        route = getattr(request.scope.get('route'), 'path', 'unmatched')
+        logging.getLogger(__name__).warning(
+            'API method=%s route=%s status=%d duration_ms=%.0f request_id=%s',
+            request.method, route, response.status_code, elapsed, request.state.request_id)
     response.headers.update({
+        'Server-Timing': f'app;dur={elapsed:.1f}',
         'X-Request-ID': request.state.request_id,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': 'no-store',
@@ -200,18 +238,18 @@ Who = Annotated[User, Depends(current_user)]
 
 def farmer_user(user: Who) -> User:
     if user.role != 'farmer':
-        raise HTTPException(403, 'AgroDoctor screening is available to farmer accounts')
+        raise HTTPException(403, 'This feature is available to farmer accounts')
     return user
 
 
 Farmer = Annotated[User, Depends(farmer_user)]
 
 
-def records(db: DBSession, user: User, kind: str, plot: str | None = None) -> list[Record]:
+def records(db: DBSession, user: User, kind: str, plot: str | None = None, *, limit: int | None = None) -> list[Record]:
     q = select(Record).where(Record.owner_id == user.id, Record.kind == kind)
     if plot:
         q = q.where(Record.plot_id == plot)
-    return list(db.scalars(q.order_by(Record.created_at.desc())))
+    return list(db.scalars(q.order_by(Record.created_at.desc()).limit(limit)))
 
 
 def owned(db: DBSession, user: User, id: str, kind: str | None = None) -> Record:
@@ -314,6 +352,7 @@ def upsert_action(
     matches = [
         r for r in records(db, user, 'action', plot)
         if r.payload.get('topic') == topic and r.payload.get('evidence_fingerprint') == fp
+        and not _superseded_rain(r.payload)
     ]
     if matches:
         a = matches[0]
@@ -342,9 +381,12 @@ def upsert_action(
 
     # Different fingerprint: retire prior open action of same topic, then create
     for existing in records(db, user, 'action', plot):
-        if existing.payload.get('topic') == topic and existing.payload.get('status') == 'open':
+        active = existing.payload.get('status') == 'open' or (
+            topic == 'flood' and existing.payload.get('status') == 'snoozed')
+        if existing.payload.get('topic') == topic and active:
             if existing.payload.get('evidence_fingerprint') != fp:
-                existing.payload = {**existing.payload, 'status': 'done', 'reason': existing.payload.get('reason', '') + ' (superseded)'}
+                existing.payload = {**existing.payload, 'status': 'done', 'superseded': True,
+                                    'reason': existing.payload.get('reason', '') + ' (superseded)'}
                 touch(existing)
 
     a = add(
@@ -433,6 +475,7 @@ def merge_preferences(current: dict[str, Any] | None, patch: PreferencesPatch) -
 
 def merge_farm(current: dict[str, Any], patch: FarmPatch) -> dict[str, Any]:
     data = {
+        'area': current.get('area'),
         'name': current.get('name'),
         'district': current.get('district'),
         'latitude': current.get('latitude'),
@@ -442,6 +485,11 @@ def merge_farm(current: dict[str, Any], patch: FarmPatch) -> dict[str, Any]:
         'country': current.get('country'),
     }
     data.update(patch.model_dump(exclude_unset=True))
+    if patch.district and patch.district != current.get('district') and 'area' not in patch.model_fields_set:
+        data['area'] = None
+    changed = data['area'] != current.get('area') or data['district'] != current.get('district')
+    if changed and not {'latitude', 'longitude', 'location_consent'} <= patch.model_fields_set:
+        data.update(latitude=None, longitude=None, location_name=None, country=None, location_consent=False)
     return ValidatedFarm.model_validate(data).model_dump()
 
 
@@ -525,7 +573,7 @@ app.openapi = custom_openapi
 def login(body: DemoLogin, db: Db, request: Request):
     if not demo_login_enabled():
         raise HTTPException(404, 'Demo sign-in is disabled')
-    if public_demo_enabled():
+    if public_demo_enabled() or hosted():
         request.app.state.demo_login_limiter.check(request.client.host if request.client else 'unknown', 'demo')
     user = User(
         name=body.name,
@@ -611,14 +659,12 @@ def ready(request: Request, db: Db):
         db.execute(text('SELECT 1'))
     except Exception as exc:  # noqa: BLE001 — readiness must never 500
         db_state = 'error'
-        detail = 'Database connection failed.' if public_demo_enabled() else f'database: {exc}'
+        detail = 'Database connection failed.'
     try:
-        probe = storage / f'.ready-{uuid4().hex}'
-        probe.write_text('ok', encoding='utf-8')
-        probe.unlink(missing_ok=True)
-    except OSError as exc:
+        media.probe(storage)
+    except Exception:
         storage_state = 'error'
-        detail = (detail + '; ' if detail else '') + f'storage: {exc}'
+        detail = (detail + '; ' if detail else '') + 'storage: unavailable or misconfigured'
     doctor_models = DoctorRegistry().capabilities()['models']
     unavailable = [m for m in doctor_models if not m['available']]
     model_state = ('broken_artifact' if any(m['artifact_status']=='broken_artifact' for m in unavailable)
@@ -643,6 +689,15 @@ def ready(request: Request, db: Db):
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, error: RequestValidationError):
+    # Raw nonfinite numbers cannot be echoed in JSON validation responses.
+    if request.url.path.startswith('/api/v1/plots') and any(
+            item['loc'][-1:] == ('area_acres',) for item in error.errors()):
+        return JSONResponse(status_code=422, content={
+            'message': 'Enter more than 0 and at most 10,000 acres.',
+            'message_bn': 'শূন্যের বেশি এবং সর্বোচ্চ ১০,০০০ একর লিখুন।',
+        })
+    if request.url.path.startswith(('/api/v1/auth/recovery/', '/api/v1/rain/verify')):
+        return JSONResponse(status_code=422, content={'message': 'Invalid input'}, headers={'Cache-Control':'no-store'})
     if request.url.path.rstrip('/') == '/api/v1/auth/admin/login':
         return JSONResponse(status_code=422, content={'message': 'Enter a valid email address and password.'},
                             headers={'Cache-Control': 'no-store'})
@@ -689,12 +744,12 @@ def preferences(body: PreferencesPatch, user: Who, db: Db):
 # ── Farms & plots ────────────────────────────────────────────────────────────
 
 @app.get('/api/v1/farms')
-def farms(user: Who, db: Db):
+def farms(user: Farmer, db: Db):
     return [view(r) for r in records(db, user, 'farm')]
 
 
 @app.post('/api/v1/farms')
-def create_farm(body: FarmCreate, user: Who, db: Db):
+def create_farm(body: FarmCreate, user: Farmer, db: Db):
     r = add(db, user, 'farm', dict(**body.model_dump(), meta=provenance('MIXED', 'farmer_entered')))
     audit(db, user, 'farm.created', r.id)
     db.commit()
@@ -702,13 +757,13 @@ def create_farm(body: FarmCreate, user: Who, db: Db):
 
 
 @app.patch('/api/v1/farms/{id}')
-def edit_farm(id: str, body: FarmPatch, user: Who, db: Db):
+def edit_farm(id: str, body: FarmPatch, user: Farmer, db: Db):
     farm = owned(db, user, id, 'farm')
     try:
         merged_fields = merge_farm(farm.payload, body)
     except Exception as exc:  # pydantic ValidationError
         raise HTTPException(422, str(exc)) from exc
-    location_keys = {'latitude', 'longitude', 'location_consent', 'location_name', 'district', 'country'}
+    location_keys = {'latitude', 'longitude', 'location_consent', 'location_name', 'district', 'country', 'area'}
     supplied = body.model_dump(exclude_unset=True)
     location_touched = bool(location_keys & set(supplied.keys()))
     if location_touched:
@@ -727,12 +782,12 @@ def edit_farm(id: str, body: FarmPatch, user: Who, db: Db):
 
 
 @app.get('/api/v1/farms/{id}')
-def farm(id: str, user: Who, db: Db):
+def farm(id: str, user: Farmer, db: Db):
     return view(owned(db, user, id, 'farm'))
 
 
 @app.delete('/api/v1/farms/{id}')
-def delete_farm(id: str, user: Who, db: Db):
+def delete_farm(id: str, user: Farmer, db: Db):
     with market_service.transaction() as tx:
         actor = market_service.actor(tx, user)
         farm = owned(tx, actor, id, 'farm')
@@ -749,9 +804,10 @@ def delete_farm(id: str, user: Who, db: Db):
         tx.delete(farm)
         if _prefs(actor).get('selected_plot_id') in {plot.id for plot in plots}: actor.preferences={**_prefs(actor),'selected_plot_id':None}
         audit(tx, actor, 'farm.deleted', id)
+        size = memberships.farmer_size(tx, actor)
     for path in files:
-        path.unlink(missing_ok=True)
-    return {'ok':True,'deleted_id':id,'deleted_plots':len(plots)}
+        media.delete_media(path, storage)
+    return {'ok':True,'deleted_id':id,'deleted_plots':len(plots),'farmer_size':size}
 
 
 @app.get('/api/v1/locations/search')
@@ -769,13 +825,14 @@ def location_search(
 
 
 @app.patch('/api/v1/farms/{id}/location')
-def update_location(id: str, body: FarmLocationInput, user: Who, db: Db):
+def update_location(id: str, body: FarmLocationInput, user: Farmer, db: Db):
     farm = owned(db, user, id, 'farm')
     apply_farm_location_change(
         db,
         user,
         farm,
-        {**body.model_dump(), 'meta': provenance('MIXED', 'farmer_selected_location')},
+        {**body.model_dump(), 'area': farm.payload.get('area') if body.district == farm.payload.get('district') else None,
+         'meta': provenance('MIXED', 'farmer_selected_location')},
     )
     audit(db, user, 'farm.location_updated', id)
     db.commit()
@@ -783,13 +840,15 @@ def update_location(id: str, body: FarmLocationInput, user: Who, db: Db):
 
 
 @app.get('/api/v1/plots')
-def plots(user: Who, db: Db):
+def plots(user: Farmer, db: Db):
     return [view(r) for r in records(db, user, 'plot')]
 
 
 @app.post('/api/v1/plots')
-def create_plot(body: PlotCreate, user: Who, db: Db):
+def create_plot(body: PlotCreate, user: Farmer, db: Db):
     owned(db, user, body.farm_id, 'farm')
+    first = not records(db, user, 'plot') and not db.scalar(select(Record.id).where(
+        Record.owner_id == user.id, Record.kind == 'audit', Record.payload['event'].as_string() == 'plot.created').limit(1))
     r = add(
         db,
         user,
@@ -799,11 +858,11 @@ def create_plot(body: PlotCreate, user: Who, db: Db):
     )
     audit(db, user, 'plot.created', r.id)
     db.commit()
-    return view(r)
+    return {**view(r), 'farmer_size': memberships.farmer_size(db, user), 'offer_plans': first}
 
 
 @app.get('/api/v1/plots/{id}')
-def plot(id: str, user: Who, db: Db):
+def plot(id: str, user: Farmer, db: Db):
     return view(owned(db, user, id, 'plot'))
 
 
@@ -821,7 +880,7 @@ def _apply_plot_edits(db, user, plot, updates):
 
 
 @app.patch('/api/v1/plots/{id}')
-def edit_plot(id: str, body: PlotPatch, user: Who, db: Db):
+def edit_plot(id: str, body: PlotPatch, user: Farmer, db: Db):
     p = owned(db, user, id, 'plot')
     updates = body.model_dump(exclude_unset=True, mode='json')
     if 'farm_id' in updates:
@@ -830,11 +889,11 @@ def edit_plot(id: str, body: PlotPatch, user: Who, db: Db):
     _apply_plot_edits(db, user, p, updates)
     audit(db, user, 'plot.updated', id)
     db.commit()
-    return view(p)
+    return {**view(p), 'farmer_size': memberships.farmer_size(db, user)}
 
 
 @app.delete('/api/v1/plots/{id}')
-def delete_plot(id: str, user: Who):
+def delete_plot(id: str, user: Farmer):
     with market_service.transaction() as tx:
         actor = market_service.actor(tx, user)
         p = owned(tx, actor, id, 'plot')
@@ -844,9 +903,10 @@ def delete_plot(id: str, user: Who):
             remaining = records(tx, actor, 'plot')
             actor.preferences = {**prefs, 'selected_plot_id': remaining[0].id if remaining else None}
         audit(tx, actor, 'plot.deleted', id)
+        size = memberships.farmer_size(tx, actor)
     for path in files:
-        path.unlink(missing_ok=True)
-    return {'ok': True, 'deleted_id': id}
+        media.delete_media(path, storage)
+    return {'ok': True, 'deleted_id': id, 'farmer_size': size}
 
 
 # ── AgroDoctor ───────────────────────────────────────────────────────────────
@@ -970,8 +1030,10 @@ def upload(
         raise HTTPException(422, 'Research preview requires one potato or tomato photo of the selected part without a plot.')
     if plot_crop is not None and selected_crop not in (plot_crop, 'auto'):
         raise HTTPException(422, 'Selected crop must match the plot crop. Choose or create a matching plot.')
-    recent = [r for r in records(db, user, 'case') if r.created_at > (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()]
-    if len(recent) >= 6:
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
+    recent = db.scalar(select(func.count()).select_from(Record).where(
+        Record.owner_id == user.id, Record.kind == 'case', Record.created_at > cutoff))
+    if recent >= 6:
         raise HTTPException(429, 'Upload limit: six images per minute')
     data = read_upload(image)
     second_data = read_upload(follow_up_image) if follow_up_image is not None else None
@@ -1017,13 +1079,13 @@ def upload(
             save_crop = result['crop'] if selected_crop == 'auto' else selected_crop
             if normalize_crop(plot.payload.get('crop', 'tomato')) != save_crop:
                 raise HTTPException(409, 'The plot crop changed during screening. Choose the matching plot and try again.')
-            im.save(storage / filename, 'JPEG', quality=90)
+            media.save_image(im, storage / filename, storage, quality=90)
             r = add(tx, actor, 'case', {**result, 'plot_name': plot.payload['name'], 'symptoms': symptoms,
                     'image_file': filename, 'checksum': hashlib.sha256(data).hexdigest()}, plot_id)
             _screening_action(tx, actor, r)
             audit(tx, actor, 'diagnosis.created', r.id, plot_id)
     except Exception:
-        (storage / filename).unlink(missing_ok=True)
+        media.cleanup_media(storage / filename, storage)
         raise
     return _case_view(r)
 
@@ -1032,9 +1094,9 @@ def _case_view(c: Record) -> dict:
     data = view(c)
     data.setdefault('crop', 'tomato')  # Pre-multicrop records retain their original tomato snapshot.
     filename = c.payload.get('image_file')
-    data['image_available'] = bool(filename and (storage / Path(filename).name).is_file())
+    data['image_available'] = bool(filename and media.exists(storage / Path(filename).name, storage))
     second = c.payload.get('follow_up_image_file')
-    data['second_photo_available'] = bool(second and (storage / Path(second).name).is_file())
+    data['second_photo_available'] = bool(second and media.exists(storage / Path(second).name, storage))
     data.setdefault('photo_count', 2 if second else 1)
     data['treatment_guidance'] = doctor_treatment.guidance_by_language(data)
     return data
@@ -1096,7 +1158,7 @@ def _case_image_bytes(payload: dict, view: str) -> bytes:
     filename = payload.get('follow_up_image_file' if view == 'follow_up' else 'image_file')
     if filename:
         try:
-            return (storage / Path(filename).name).read_bytes()
+            return media.read_media(storage / Path(filename).name, storage)
         except FileNotFoundError:
             pass
     raise HTTPException(410, 'This image is unavailable. The saved assessment can still be viewed and exported.')
@@ -1149,7 +1211,7 @@ def follow_up(id: str, user: Farmer, db: Db, image: Annotated[UploadFile, File()
             current = owned(tx, actor, id, 'case')
             if _follow_up_exists(current, checksum, locale):
                 return _case_view(current)
-            second.save(storage / filename, 'JPEG', quality=90)
+            media.save_image(second, storage / filename, storage, quality=90)
             payload = dict(current.payload)
             payload.pop('cross_check_model', None)
             if 'screening_locale' in payload:
@@ -1162,7 +1224,7 @@ def follow_up(id: str, user: Farmer, db: Db, image: Annotated[UploadFile, File()
             _screening_action(tx, actor, current)
             audit(tx, actor, 'doctor.follow_up_added', id, current.plot_id)
     except Exception:
-        (storage / filename).unlink(missing_ok=True)
+        media.cleanup_media(storage / filename, storage)
         raise
     return _case_view(current)
 
@@ -1245,11 +1307,30 @@ def delete_case(id: str, user: Farmer):
         files = _delete_case_artifacts(tx, actor, c)
         audit(tx, actor, 'case.deleted', id, c.plot_id)
     for path in files:
-        path.unlink(missing_ok=True)
+        media.delete_media(path, storage)
     return {'ok': True, 'deleted_id': id}
 
 
 # ── Weather / FloodCrop ──────────────────────────────────────────────────────
+
+@app.get('/api/v1/weather/plots/{plot_id}/district')
+def district_weather(plot_id: str, user: Farmer, db: Db, horizon_hours: int = 48):
+    plot = owned(db, user, plot_id, 'plot')
+    farm = owned(db, user, plot.payload['farm_id'], 'farm')
+    point = areas.district_reference(farm.payload)
+    if point is None or horizon_hours not in (24, 48, 72):
+        raise HTTPException(422, 'Choose a Bangladesh district and a 24, 48 or 72 hour window')
+    db.commit()  # Release the read connection before the network call.
+    try:
+        forecast = weather_resilience.forecast(*point, horizon_hours)
+        data = preparedness(forecast, horizon_hours, False)
+    except (httpx.HTTPError, ValueError, KeyError, TypeError, IndexError, AttributeError) as exc:
+        raise HTTPException(503, 'District weather unavailable') from exc
+    # Do not save district estimates as plot history or generate plot alerts.
+    fields = ('meta', 'hourly', 'valid_from', 'valid_until', 'horizon_valid_until',
+              'total_mm', 'horizon_hours', 'conditions', 'recent_rain')
+    return dict(scope='district', **{key: data[key] for key in fields if key in data})
+
 
 @app.get('/api/v1/flood/plots/{plot_id}/outlook')
 @app.get('/api/v1/weather/plots/{plot_id}/forecast')
@@ -1274,9 +1355,13 @@ def outlook(
     db.commit()  # Release the read connection before the network call.
     provider = OpenMeteoProvider() if mode == 'LIVE' else DemoWeatherProvider()
     try:
-        forecast = provider.forecast(lat if lat is not None else 24.0023, lon if lon is not None else 90.4264)
+        forecast = (weather_resilience.forecast(lat, lon, horizon_hours) if mode == 'LIVE' and os.getenv('HOSTING_TIER') == 'cloud_demo'
+                    else provider.forecast(lat if lat is not None else 24.0023, lon if lon is not None else 90.4264))
         data = preparedness(forecast, horizon_hours, low_lying)
-    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        import logging
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
+        logging.getLogger('uvicorn.error').warning('Weather forecast failed: %s status=%s', type(exc).__name__, status)
         data = None
 
     with market_service.transaction() as tx:
@@ -1648,11 +1733,18 @@ def forecast_disabled():
 
 # ── Actions / notifications / center ─────────────────────────────────────────
 
+def _superseded_rain(payload):
+    # Older saved tasks used only a suffix. Keep them in the private export.
+    return payload.get('topic') == 'flood' and (payload.get('superseded') or
+        str(payload.get('reason', '')).endswith(' (superseded)'))
+
+
 @app.get('/api/v1/actions')
-def actions_list(user: Who, db: Db, plot_id: str | None = None):
+def actions_list(user: Who, db: Db, plot_id: str | None = None, include_superseded: bool = False):
     if plot_id:
         owned(db, user, plot_id, 'plot')
-    return [view(r) for r in records(db, user, 'action', plot_id)]
+    return [view(r) for r in records(db, user, 'action', plot_id)
+            if include_superseded or not _superseded_rain(r.payload)]
 
 
 @app.patch('/api/v1/actions/{id}')
@@ -1670,6 +1762,8 @@ def update_action(id: str, body: ActionUpdate, user: Who):
     with market_service.transaction() as tx:
         actor = market_service.actor(tx, user)
         r = owned(tx, actor, id, 'action')
+        if _superseded_rain(r.payload):
+            raise HTTPException(409, 'This outlook was replaced. Refresh the current rain outlook.')
         r.payload = {**r.payload, **updates}
         touch(r)
         audit(tx, actor, 'action.acknowledged', id, r.plot_id)
@@ -1680,11 +1774,11 @@ def update_action(id: str, body: ActionUpdate, user: Who):
 def center(id: str, user: Who, db: Db):
     plot = owned(db, user, id, 'plot')
     crop = plot.payload.get('crop', 'tomato')
-    case_items = [view(r) for r in records(db, user, 'case', id)[:1]]
+    case_items = [view(r) for r in records(db, user, 'case', id, limit=1)]
     weather_items = []
-    for w in records(db, user, 'weather', id)[:1]:
+    for w in records(db, user, 'weather', id, limit=1):
         weather_items.append(compute_effective_weather(view(w)))
-    comparison_items = [view(r) for r in records(db, user, 'comparison_scenario', id)[:1]]
+    comparison_items = [view(r) for r in records(db, user, 'comparison_scenario', id, limit=1)]
     market_evidence = [
         _price_view(r)
         for r in records(db, user, 'price')
@@ -1694,8 +1788,9 @@ def center(id: str, user: Who, db: Db):
         plot_id=id,
         plot_name=plot.payload.get('name'),
         crop=crop,
-        case_count=len(records(db, user, 'case', id)),
-        actions=[view(r) for r in records(db, user, 'action', id)],
+        case_count=db.scalar(select(func.count()).select_from(Record).where(
+            Record.owner_id == user.id, Record.kind == 'case', Record.plot_id == id)),
+        actions=actions_list(user, db, id),
         evidence={'case': case_items, 'weather': weather_items, 'comparison': comparison_items},
         market_evidence=market_evidence,
         meta=provenance('MIXED', 'independent module evidence'),
@@ -1718,12 +1813,13 @@ def notifications(user: Who, db: Db):
 
 
 @app.patch('/api/v1/notifications/{id}')
-def read_notification(id: str, user: Who, db: Db):
-    r = owned(db, user, id, 'notification')
-    r.payload = {**r.payload, 'read': True}
-    touch(r)
-    db.commit()
-    return view(r)
+def read_notification(id: str, user: Who):
+    # Serialize with delivery claims to avoid overwriting the worker's status.
+    with market_service.transaction() as db:
+        r = owned(db, user, id, 'notification')
+        r.payload = {**r.payload, 'read': True}
+        touch(r)
+        return view(r)
 
 
 @app.get('/api/v1/history')
@@ -2037,15 +2133,26 @@ def _chat_snapshot(db, user, plot, case):
         coords = [farm.payload.get(k) for k in ('latitude','longitude')]
         if farm.payload.get('location_consent') is True and all(n is not None for n in coords):
             result['coordinates'] = tuple(coords)
-        result['tasks'] = [farmer_chat.pick(r.payload, ('title','topic','status'))
-                           for r in records(db,user,'action',plot.id) if r.payload.get('status')=='open'][:8]
-        saved = records(db,user,'weather',plot.id)
-        if saved and result.get('coordinates'):
+        tasks = select(Record.payload).where(
+            Record.owner_id == user.id, Record.kind == 'action', Record.plot_id == plot.id,
+            Record.payload['status'].as_string() == 'open').order_by(Record.created_at.desc()).limit(8)
+        result['tasks'] = [{**farmer_chat.pick(task, ('title','topic','status')),
+                            'simulated': bool((task.get('meta') or {}).get('is_simulated'))} for task in db.scalars(tasks)
+                           if not _superseded_rain(task)]
+        saved = records(db,user,'weather',plot.id, limit=1)
+        if saved:
             weather = compute_effective_weather(saved[0].payload)
             meta = weather.get('meta') or {}
-            if meta.get('mode')=='LIVE' and meta.get('source_name')=='Open-Meteo' and not meta.get('is_simulated'):
-                result['saved_weather'] = {**farmer_chat.pick(weather, ('total_mm','horizon_hours','valid_from','horizon_valid_until')),
-                                           'status':'saved forecast · '+str(meta.get('freshness','unknown'))}
+            forecast = farmer_chat.pick(weather, ('total_mm','horizon_hours','valid_from','horizon_valid_until'))
+            start = parse_iso_utc(forecast.get('valid_from'))
+            end = parse_iso_utc(forecast.get('horizon_valid_until'))
+            if (start and end and start < end and not weather.get('last_refresh_failed_at') and len(forecast) == 4
+                    and meta.get('freshness') != 'expired'):
+                if meta.get('mode') == 'DEMO' and meta.get('is_simulated') is True:
+                    result['sample_outlook'] = forecast
+                elif (result.get('coordinates') and meta.get('mode') == 'LIVE' and not meta.get('is_simulated')
+                      and meta.get('source_name') in ('Open-Meteo','MET Norway') and meta.get('freshness') == 'fresh'):
+                    result['saved_weather'] = {**forecast, 'source':meta['source_name'], 'status':'saved forecast · fresh'}
     if case:
         result['case_id'] = case.id
         result['treatment_guidance'] = doctor_treatment.guidance_by_language(case.payload)
@@ -2146,6 +2253,8 @@ def farmer_message(body: farmer_chat.ChatInput, user: Farmer, db: Db, request: R
     if len(history)>=80:
         raise HTTPException(409,'This conversation is full. Start a new chat.')
     snapshot = _chat_snapshot(db,user,plot,case)
+    if plot and harvest_brief.BRIEF.fullmatch(body.message.strip()):
+        snapshot['harvest'] = harvest_brief.load_evidence(db, user, plot, case)
     state = thread.payload.get('state',{}) if thread else {}
     farm_id = plot.farm_id if plot else None
     db.commit()
@@ -2200,6 +2309,10 @@ app.include_router(otp_router)
 from .market import router as market_router
 app.include_router(market_router)
 app.include_router(rescue_router)
+app.include_router(memberships.router)
+app.include_router(contact_codes.router)
+app.include_router(rain_alerts.router)
+app.include_router(farmer_pro_router)
 app.include_router(farm_tools_router)
 app.include_router(field_watch_router)
 app.include_router(account_profile_router)

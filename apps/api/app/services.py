@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from pathlib import Path
 from typing import Any, Protocol
 import httpx
+from . import weather_quota
 from PIL import Image, ImageFilter, ImageStat
 
 MAX_PRICE_BDT_PER_KG = Decimal('100000.00')
@@ -171,7 +172,7 @@ class OpenMeteoProvider:
                       precipitation_unit='mm')
         if include_current:
             params['current'] = 'precipitation'
-        response = httpx.get(
+        response = weather_quota.get(
             'https://api.open-meteo.com/v1/forecast',
             params=params,
             timeout=8,
@@ -218,7 +219,7 @@ class OpenMeteoProvider:
         return et0, rain
 
     def forecast(self, lat: float, lon: float) -> dict[str, Any]:
-        r = httpx.get(
+        r = weather_quota.get(
             'https://api.open-meteo.com/v1/forecast',
             params=dict(
                 latitude=lat,
@@ -506,6 +507,12 @@ def parse_bounded_decimal(
         return d
 
 
+def sale_proceeds(quantity: Decimal, price: Decimal, costs: Decimal | None) -> tuple[Decimal, Decimal | None]:
+    """Settle each offer at BDT cent precision. Missing cost means unknown net."""
+    gross = Decimal(money(quantity * price))
+    return gross, None if costs is None else gross - Decimal(money(costs))
+
+
 def calculate(
     price: Decimal | str | int | float,
     quantity: Decimal | str | int | float,
@@ -559,9 +566,8 @@ def calculate(
             max_decimals=2,
         )
         saleable = qty * (Decimal('1') - loss_dec)
-        gross = saleable * p
         costs = t_bdt + h_bdt + f_bdt
-        net = gross - costs
+        gross, net = sale_proceeds(saleable, p, costs)
         return dict(
             saleable_kg=money(saleable),
             gross_bdt=money(gross),

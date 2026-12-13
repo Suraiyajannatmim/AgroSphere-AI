@@ -16,6 +16,32 @@ def upload(client, **form):
     return client.post('/api/v1/doctor/cases', data=form, files={'image': ('test.png', out.getvalue(), 'image/png')})
 
 
+@pytest.mark.parametrize('size,color,locale,tip', [
+    ((80, 120), 'green', 'en', 'larger photo'),
+    ((300, 300), 'black', 'en', 'even light'),
+    ((300, 300), 'white', 'bn', 'সমান আলোতে'),
+    ((280, 280), 'gray', 'bn', 'ফোকাস'),
+])
+def test_poor_photos_never_leave_api_or_create_cases(client, session, monkeypatch, size, color, locale, tip):
+    monkeypatch.setenv('GROQ_API_KEY', 'unit-test-only')
+    monkeypatch.setattr(httpx, 'post', lambda *a, **kw: pytest.fail('rejected photo sent to cloud'))
+    stream = io.BytesIO()
+    Image.new('RGB', size, color).save(stream, 'PNG')
+    response = client.post('/api/v1/doctor/cases', data=dict(plot_id=session['plot_id'], crop='auto', locale=locale),
+                           files={'image':('test.png',stream.getvalue(),'image/png')})
+    assert response.status_code == 422 and tip in response.text
+    assert client.get('/api/v1/doctor/cases').json()['total'] == 0
+
+
+def test_unrelated_image_discards_untrustworthy_provider_fields(client, session, monkeypatch):
+    provider(monkeypatch, finding(outcome='unrelated', crop_match='match', detected_crop='tomato',
+                                  condition='bogus', next_steps=['bogus']))
+    result = upload(client, crop='auto', plot_id=session['plot_id']).json()
+    assert result['classification']['abstained'] and result['assessment']['crop_match'] == 'unknown'
+    assert result['save_notice'] == 'plot_crop_unconfirmed'
+    assert 'bogus' not in str(result) and not result.get('id')
+
+
 def provider(monkeypatch, answer, status=200, *, expected_instruction=None):
     monkeypatch.setenv('GROQ_API_KEY', 'unit-test-only')
     def post(url, *, headers, json, timeout):

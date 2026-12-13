@@ -1,11 +1,13 @@
 """Typed Pydantic request/response contracts for ZYNTRIX AgroSphere AI (B14, B16)."""
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from .doctor_models import normalize_crop
+from .areas import Area
 
 
 class ErrorResponse(BaseModel):
@@ -93,6 +95,7 @@ class UserResponse(BaseModel):
 
 
 class ValidatedFarm(BaseModel):
+    area: Area | None = None
     model_config = ConfigDict(extra='forbid')
     name: str = Field(min_length=1, max_length=100)
     district: str = Field(min_length=1, max_length=80)
@@ -104,6 +107,10 @@ class ValidatedFarm(BaseModel):
 
     @model_validator(mode='after')
     def check_coordinates_consent(self):
+        if not self.district.strip():
+            raise ValueError('Enter the district or area')
+        if self.area and self.area.district:
+            self.district = self.area.district_name()
         has_any_coord = self.latitude is not None or self.longitude is not None
         if has_any_coord and (not self.location_consent or self.latitude is None or self.longitude is None):
             raise ValueError('Coordinates require explicit consent and both values')
@@ -117,6 +124,7 @@ class FarmCreate(ValidatedFarm):
 
 
 class FarmPatch(BaseModel):
+    area: Area | None = None
     model_config = ConfigDict(extra='forbid')
     name: str | None = Field(default=None, min_length=1, max_length=100)
     district: str | None = Field(default=None, min_length=1, max_length=80)
@@ -171,7 +179,23 @@ class LocationSearchResponse(BaseModel):
     limitations: list[str]
 
 
-class PlotCreate(BaseModel):
+class AcreageInput(BaseModel):
+    @field_serializer('area_acres', check_fields=False, when_used='json-unless-none')
+    def plain_acres(self, value: Decimal):
+        return format(value, 'f')
+
+    @field_validator('area_acres', mode='before', check_fields=False)
+    @classmethod
+    def valid_area(cls, value):
+        if isinstance(value, bool):
+            raise ValueError('Enter acres as a positive decimal number')
+        if isinstance(value, str):
+            if len(value) > 256 or not re.fullmatch(r'(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)', value.strip()):
+                raise ValueError('Enter acres as a positive decimal number')
+        return value
+
+
+class PlotCreate(AcreageInput):
     model_config = ConfigDict(extra='forbid')
     farm_id: str
     name: str = Field(min_length=1, max_length=100)
@@ -184,7 +208,7 @@ class PlotCreate(BaseModel):
     _valid_crop = field_validator('crop')(normalize_crop)
 
 
-class PlotPatch(BaseModel):
+class PlotPatch(AcreageInput):
     model_config = ConfigDict(extra='forbid')
     farm_id: str | None = None
     crop: str | None = None

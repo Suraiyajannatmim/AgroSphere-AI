@@ -91,7 +91,7 @@ export function ProfileEditor({locale, userId}: {locale: 'en' | 'bn'; userId: st
     }
   }
 
-  return <section className={'panel ' + styles.editor} aria-labelledby="profile-title">
+  return <><section className={'panel ' + styles.editor} aria-labelledby="profile-title">
     <h2 id="profile-title">{t('Edit profile', 'প্রোফাইল বদলান')}</h2>
     <p>{t('Manage your personal details and the photo shown in your workspace.', 'ব্যক্তিগত তথ্য ও কর্মক্ষেত্রে দেখানো ছবি পরিবর্তন করুন।')}</p>
     {profile.isPending && <p role="status">{t('Loading your profile…', 'প্রোফাইল লোড হচ্ছে…')}</p>}
@@ -150,5 +150,31 @@ export function ProfileEditor({locale, userId}: {locale: 'en' | 'bn'; userId: st
       {saved && <p className="notice" role="status">{t('Profile saved.', 'প্রোফাইল সংরক্ষিত হয়েছে।')}</p>}
       {error && <p className="error" role="alert">{error}</p>}
     </form>}
+  </section><AccountSessions locale={locale} userId={userId}/></>;
+}
+
+
+function AccountSessions({locale,userId}:{locale:'en'|'bn';userId:string}) {
+  const t=(en:string,bn:string)=>locale==='bn'?bn:en;
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState('');
+  const query=useQuery({queryKey:['account-sessions',userId],queryFn:({signal})=>request<{active_sessions:number}>('/auth/sessions',{signal,cache:'no-store'}),retry:false});
+  async function revoke(){
+    if(busy || !window.confirm(t('Sign out every other session? This device stays signed in.','অন্য সব সেশন থেকে বের হবেন? এই ডিভাইস চালু থাকবে।')))return;
+    setBusy(true);setNotice('');
+    try{
+      await request('/auth/sessions/others',{method:'DELETE'});
+      await query.refetch();
+      setNotice(t('Other sessions signed out.','অন্য সেশনগুলো বন্ধ হয়েছে।'));
+    }catch{
+      setNotice(t('Could not sign out other sessions. Try again.','অন্য সেশন বন্ধ করা যায়নি। আবার চেষ্টা করুন।'));
+    }finally{setBusy(false);}
+  }
+  return <section className="panel">
+    <h2>{t('Account security','অ্যাকাউন্ট নিরাপত্তা')}</h2>
+    <p>{t('Manage active sign-in sessions. Several sessions may belong to one device.','সক্রিয় লগইন সেশন দেখুন। একই ডিভাইসে একাধিক সেশন থাকতে পারে।')}</p>
+    {query.isPending?<p role="status">{t('Checking sessions…','সেশন দেখা হচ্ছে…')}</p>:query.isError?<><p role="alert">{t('Session information unavailable.','সেশনের তথ্য পাওয়া যায়নি।')}</p><button type="button" className="btn secondary" onClick={()=>void query.refetch()}>{t('Retry','আবার চেষ্টা করুন')}</button></>:<p><strong>{new Intl.NumberFormat(locale==='bn'?'bn-BD':'en-BD').format(query.data.active_sessions)}</strong> {t('active sessions','সক্রিয় সেশন')}</p>}
+    <button type="button" className="btn secondary" disabled={busy||!query.data||query.data.active_sessions<2} onClick={()=>void revoke()}>{t('Sign out other sessions','অন্য সেশন বন্ধ করুন')}</button>
+    {notice&&<p role="status">{notice}</p>}
   </section>;
 }

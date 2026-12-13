@@ -1,0 +1,138 @@
+{
+  "farmer": {
+    "trial": {
+      "en": "30-day Free Trial",
+      "bn": "৩০ দিনের ফ্রি ট্রায়াল",
+      "benefits": [
+        [
+          "Explore crop checks",
+          "ফসল পরীক্ষা"
+        ],
+        [
+          "Try rainfall outlooks",
+          "বৃষ্টির পূর্বাভাস"
+        ],
+        [
+          "Add your farm and first plot",
+          "খামার ও প্রথম জমি যোগ করুন"
+        ]
+      ],
+      "description": [
+        "Try the tools on one crop before choosing a monthly plan.",
+        "মাসিক প্ল্যান বেছে নেওয়ার আগে একটি ফসলে টুলগুলো ব্যবহার করে দেখুন।"
+      ]
+    },
+    "standard": {
+      "en": "Standard",
+      "bn": "স্ট্যান্ডার্ড",
+      "benefits": [
+        [
+          "Plot records and reminders",
+          "জমির খাতা ও অনুস্মারক"
+        ],
+        [
+          "Compare market prices",
+          "বাজারদর তুলনা"
+        ],
+        [
+          "Record costs and sales in the farm ledger",
+          "খামারের খাতায় খরচ ও বিক্রি লিখুন"
+        ]
+      ],
+      "description": [
+        "Keep daily farm work and selling decisions in one place.",
+        "দৈনন্দিন কাজ ও ফসল বিক্রির হিসাব একসঙ্গে রাখুন।"
+      ]
+    },
+    "premium": {
+      "en": "Premium",
+      "bn": "প্রিমিয়াম",
+      "benefits": [
+        [
+          "Harvest planning with AgroRescue",
+          "অ্যাগ্রোরেসকিউতে ফসল বিক্রির পরিকল্পনা"
+        ],
+        [
+          "Farm guidance and storage tracking",
+          "কৃষি পরামর্শ ও মজুতের হিসাব"
+        ],
+        [
+          "Compare sale options after transport costs",
+          "পরিবহন খরচ বাদ দিয়ে বিক্রির বিকল্প তুলনা করুন"
+        ]
+      ],
+      "description": [
+        "Plan what to sell now and what to store for later.",
+        "এখন কতটা বিক্রি করবেন এবং কতটা মজুত রাখবেন তার পরিকল্পনা করুন।"
+      ]
+    }
+  },
+  "customer": {
+    "trial": {
+      "en": "30-day Free Trial",
+      "bn": "৩০ দিনের ফ্রি ট্রায়াল",
+      "benefits": [
+        [
+          "Browse produce",
+          "কৃষিপণ্য দেখুন"
+        ],
+        [
+          "Save favourites",
+          "পছন্দের তালিকা"
+        ],
+        [
+          "Check listed quantities and prices",
+          "পণ্যের পরিমাণ ও দাম দেখুন"
+        ]
+      ],
+      "description": [
+        "Explore the market and build a shortlist for your first order.",
+        "বাজার ঘুরে প্রথম অর্ডারের জন্য পছন্দের পণ্য বাছাই করুন।"
+      ]
+    },
+    "standard": {
+      "en": "Standard",
+      "bn": "স্ট্যান্ডার্ড",
+      "benefits": [
+        [
+          "Manage orders",
+          "অর্ডার পরিচালনা"
+        ],
+        [
+          "Follow auction bids",
+          "নিলামের দর দেখুন"
+        ],
+        [
+          "Check delivery status",
+          "ডেলিভারির অবস্থা দেখুন"
+        ]
+      ],
+      "description": [
+        "Follow regular purchases from bidding through delivery.",
+        "দর দেওয়া থেকে পণ্য পাওয়া পর্যন্ত নিয়মিত কেনাকাটার খবর রাখুন।"
+      ]
+    },
+    "premium": {
+      "en": "Premium",
+      "bn": "প্রিমিয়াম",
+      "benefits": [
+        [
+          "Compare seller listings",
+          "বিক্রেতার পণ্য তুলনা"
+        ],
+        [
+          "Track purchases and review sellers",
+          "কেনাকাটার তথ্য ও বিক্রেতার মূল্যায়ন"
+        ],
+        [
+          "Review order history before buying again",
+          "আবার কেনার আগে আগের অর্ডার দেখুন"
+        ]
+      ],
+      "description": [
+        "Use past purchases and seller feedback to decide who to buy from next.",
+        "আগের কেনাকাটা ও বিক্রেতার মূল্যায়ন দেখে পরের অর্ডারের সিদ্ধান্ত নিন।"
+      ]
+    }
+  }
+}

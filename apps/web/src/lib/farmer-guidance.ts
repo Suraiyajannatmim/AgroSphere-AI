@@ -69,9 +69,13 @@ function assessmentGuidance(result: DoctorScreening) {
       : rejection === 'low_confidence' || rejection === 'image_quality' ? words.unclear : words.legacy;
     return {...general, action: rejection === 'crop_mismatch' ? words.showLeaf : action, reason, useAnswers: c?.kind === 'leaf'};
   }
-  if (a.crop_match === 'mismatch' || (result.crop !== 'auto' && a.crop_match === 'unknown')) {
-    return {...general, action: words.retry, reason: words.wrongCrop};
+  const cropMismatch = a.crop_match === 'mismatch' || (result.crop !== 'auto' && a.crop_match === 'unknown');
+  // A plot mismatch prevents saving, but does not invalidate observed damage.
+  if (cropMismatch && a.outcome === 'possible_condition' && !result.classification.abstained && (a.part === 'leaf' || a.part === 'produce')) {
+    const action = a.part === 'leaf' ? words.leaf : a.produce_finding === 'internal_breakdown' ? words.internal : a.produce_finding === 'surface_mold' ? words.surface : words.produce;
+    return {...general, action, reason: words.perspective};
   }
+  if (cropMismatch) return {...general, action: words.retry, reason: words.wrongCrop};
   if (a.outcome === 'unrelated' || a.part === 'unknown' || a.part === 'other') {
     return {...general, action: words.retry, reason: words.unclear};
   }
@@ -168,7 +172,9 @@ function photoSummaryBn(a: DoctorScreening['assessment']): string {
 export function adviserSummaryBn(result: DoctorScreening): string {
   const c = result.farmer_context;
   let crop: string;
-  if (result.crop && result.crop !== 'auto') {
+  if (result.assessment?.crop_match === 'mismatch' && result.assessment.outcome !== 'unrelated') {
+    crop = 'ছবির পরীক্ষায় ফসলের পরিচয় লেখা হয়েছে “' + result.assessment.subject.trim() + '”।';
+  } else if (result.crop && result.crop !== 'auto') {
     crop = 'আমি ফসল হিসেবে ' + (cropsBn[result.crop] ?? result.crop) + ' বেছে নিয়েছি।';
   } else if (result.assessment && result.assessment.outcome !== 'unrelated') {
     const subject = result.assessment.subject.trim();

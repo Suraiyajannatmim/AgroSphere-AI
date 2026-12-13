@@ -1,7 +1,8 @@
 """Owner exports and account erasure without destroying commerce audit history."""
 from pathlib import Path
+from . import media_storage as media
 from sqlalchemy import delete,func,or_,select
-from .db import Reading,Record,SignupIdentity,Token,User
+from .db import ContactChallenge,Reading,Record,SignupIdentity,Token,User
 from .doctor_photos import case_photo_paths
 from .market_models import Address,Auction,Audit,Bid,CartItem,Favorite,Idempotency,Notification,Order,Product,ProductImage,Profile,Report,SellerOrder
 from . import market_service as s
@@ -44,8 +45,10 @@ def erase_account(user,storage:Path):
         for p in db.scalars(select(Product).where(Product.farm_id.in_(farms))):p.farm_id=None
         for so in db.scalars(select(SellerOrder).where(SellerOrder.farm_id.in_(farms))):so.farm_id=None
         db.execute(delete(Record).where(Record.owner_id==u.id));db.execute(delete(Token).where(Token.user_id==u.id))
+        db.execute(delete(ContactChallenge).where(ContactChallenge.user_id==u.id))
+        u.last_login_channel=None
         db.execute(delete(SignupIdentity).where(SignupIdentity.user_id==u.id))
         u.name='Deleted account';u.email=None;u.phone=None;u.age=None;u.password_hash=None;u.preferences={};u.is_active=False
         s.audit(db,None,'account.erased','user',u.id)
-    for path in files:path.unlink(missing_ok=True)
+    for path in files:media.delete_media(path,storage)
     return {'ok':True,'notice':'Profile/contact data removed. Closed order and immutable bid/audit history retain an anonymous identifier.'}

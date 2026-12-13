@@ -1,5 +1,7 @@
 """Integrated fixed-price marketplace with explicitly optional auction lots."""
-import io,warnings
+import io,warnings,tempfile
+from starlette.background import BackgroundTask
+from . import media_storage as media
 from decimal import Decimal
 from datetime import timedelta,timezone
 from pathlib import Path
@@ -167,10 +169,10 @@ def add_image(id:str,user:Who,image:Annotated[UploadFile,File()]):
                     source=Image.open(io.BytesIO(data))
                     if source.format not in ['JPEG','PNG','WEBP'] or getattr(source,'n_frames',1)!=1 or source.width*source.height>20_000_000:raise ValueError()
                     source.verify();source=ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert('RGBA')
-                    rgb=Image.new('RGB',source.size,'white');rgb.paste(source,mask=source.getchannel('A'));rgb.thumbnail((1600,1600));rgb.save(path,'JPEG',quality=88)
+                    rgb=Image.new('RGB',source.size,'white');rgb.paste(source,mask=source.getchannel('A'));rgb.thumbnail((1600,1600));media.save_image(rgb,path,IMAGE_ROOT.parent,quality=88)
             except (ValueError,OSError,UnidentifiedImageError,Image.DecompressionBombWarning,Image.DecompressionBombError):s.fail(415,'Invalid image, animation or excessive dimensions')
             row=ProductImage(product_id=id,filename=filename);db.add(row);db.flush();s.audit(db,user,'product.image_uploaded','product',id);return {'id':row.id,'url':f'/api/v1/market/products/{id}/images/{row.id}'}
-    except Exception:path.unlink(missing_ok=True);raise
+    except Exception:media.cleanup_media(path,IMAGE_ROOT.parent);raise
 @router.post('/market/products/{id}/videos')
 def add_video(id:str,user:Who,video:Annotated[UploadFile,File()]):
     suffix=Path(video.filename or '').suffix.lower()
@@ -188,12 +190,12 @@ def add_video(id:str,user:Who,video:Annotated[UploadFile,File()]):
             is_mp4=len(data)>=24 and data[4:8]==b'ftyp' and b'moov' in data and b'mdat' in data
             is_webm=data.startswith(bytes.fromhex('1a45dfa3')) and b'webm' in data[:64] and bytes.fromhex('18538067') in data
             if not (is_mp4 if suffix=='.mp4' else is_webm):s.fail(415,'Invalid video container')
-            path.write_bytes(data)
+            media.write_media(path,IMAGE_ROOT.parent,data)
             row=ProductImage(product_id=id,filename=path.name)
             db.add(row);db.flush();s.audit(db,user,'product.video_uploaded','product',id)
             return {'id':row.id,'url':f'/api/v1/market/products/{id}/images/{row.id}'}
     except Exception:
-        path.unlink(missing_ok=True)
+        media.cleanup_media(path,IMAGE_ROOT.parent)
         raise
 
 
@@ -206,18 +208,27 @@ def image(id:str,image_id:str,user:Maybe):
             history=bool(db.scalar(select(OrderItem.id).join(SellerOrder,SellerOrder.id==OrderItem.seller_order_id).join(Order,Order.id==SellerOrder.order_id).where(OrderItem.product_id==id,Order.customer_id==user.id).limit(1)))
         if not row or row.product_id!=id or not p or not(s.can_view(db,p,user) or history):s.fail(404,'Image not found')
         path=IMAGE_ROOT/Path(row.filename).name
-        if not path.is_file():s.fail(410,'Media is no longer available')
         media_type={'.mp4':'video/mp4','.webm':'video/webm'}.get(path.suffix)
+        headers={'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'}
+        if media_type and not media.cloud_enabled():
+            if not path.is_file():s.fail(410,'Media is no longer available')
+            return FileResponse(path,media_type=media_type,headers=headers)
+        try:
+            payload=media.read_media(path,IMAGE_ROOT.parent)
+        except FileNotFoundError:
+            s.fail(410,'Media is no longer available')
         if media_type:
-            return FileResponse(path,media_type=media_type,headers={'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'})
-        return Response(path.read_bytes(),media_type='image/jpeg')
+            with tempfile.NamedTemporaryFile(delete=False,suffix=path.suffix) as f:
+                f.write(payload); tmp=Path(f.name)
+            return FileResponse(tmp,media_type=media_type,headers=headers,background=BackgroundTask(tmp.unlink,missing_ok=True))
+        return Response(payload,media_type='image/jpeg',headers=headers)
 @router.delete('/market/products/{id}/images/{image_id}')
 def remove_image(id:str,image_id:str,user:Who):
     with s.transaction() as db:
         owner_product(db,id,user);row=db.get(ProductImage,image_id)
         if not row or row.product_id!=id:s.fail(404,'Image not found')
         filename=row.filename;db.delete(row);s.audit(db,user,'product.image_deleted','product',id)
-    (IMAGE_ROOT/Path(filename).name).unlink(missing_ok=True);return {'ok':True}
+    media.delete_media(IMAGE_ROOT/Path(filename).name,IMAGE_ROOT.parent);return {'ok':True}
 
 @router.get('/market/cart')
 def cart(user:Who):

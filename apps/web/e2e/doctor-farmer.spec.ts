@@ -27,6 +27,10 @@ test('reported answers, Bangla referral and follow-up survive an unsuccessful pr
   const session = await (await request.post(api+'/auth/demo',{data:{}})).json();
   await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
   await stubVision(page);
+  // A preview without a plot is the supported path for automatic crop detection without saving.
+  const headers = {Authorization:'Bearer '+session.token};
+  const [farm] = await (await request.get(api+'/farms',{headers})).json();
+  expect((await request.delete(api+'/farms/'+farm.id,{headers})).ok()).toBeTruthy();
   let pairs=0;
   await page.route('**/doctor/cases', async route => {
     if(route.request().method()!=='POST') return route.continue();
@@ -44,8 +48,8 @@ test('reported answers, Bangla referral and follow-up survive an unsuccessful pr
     return route.fulfill({json:first});
   });
   await page.goto('/en/agrodoctor');
-  await expect(page.getByLabel('Screening plot',{exact:true})).toHaveValue(session.plot_id);
-  await page.getByLabel('Screening crop',{exact:true}).selectOption('potato');
+  await expect(page.getByLabel('Upload crop photo',{exact:true})).toBeEnabled();
+  await expect(page.getByLabel('Screening crop',{exact:true})).toHaveCount(0);
   await page.getByText('Add symptoms or a note (optional)',{exact:true}).click();
   await page.getByRole('radio',{name:'Fruit, vegetable or tuber'}).check();
   await page.getByRole('radio',{name:'In storage'}).check();

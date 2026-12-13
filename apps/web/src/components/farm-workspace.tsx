@@ -6,6 +6,8 @@ import {ArrowLeft, ArrowRight, Camera, CloudRain, MapPin, NotebookPen, Plus, Sat
 import {request} from '@/lib/api';
 import type {Farm, Plot} from '@/lib/types';
 import {cropName, useDoctorCapabilities} from './doctor-studio';
+import {AreaInput,type SavedPlot} from './plot-size';
+import {digits,preview} from '@/lib/farm-size';
 import {FarmCreateForm, FarmLocationEditor} from './location-picker';
 
 type Locale = 'en' | 'bn';
@@ -16,7 +18,7 @@ type FarmProps = {
   busy: boolean;
   locale: Locale;
   perform: Perform;
-  onPlotSaved: (plot: Plot, created: boolean) => void;
+  onPlotSaved: (plot: SavedPlot, created: boolean) => void;
 };
 const stages = [
   ['Seedling','চারা'], ['Vegetative','বৃদ্ধি'], ['Flowering','ফুল আসছে'],
@@ -62,7 +64,7 @@ export function FarmDirectory({farms, plots, busy, locale, perform, onPlotSaved}
       </section>
       <section className="panel"><h2>{t('Add a crop plot','ফসলের জমি যোগ করুন')}</h2>
         {farms.length
-          ? <PlotForm farms={farms} busy={busy} perform={perform} locale={locale} onPlotSaved={onPlotSaved}/>
+          ? <PlotForm plots={plots} farms={farms} busy={busy} perform={perform} locale={locale} onPlotSaved={onPlotSaved}/>
           : <p>{t('Create a farm first, then add its crop and area here.','আগে খামার তৈরি করুন। তারপর এখানে ফসল আর জমির আয়তন দিন।')}</p>}
       </section>
     </div>
@@ -70,10 +72,11 @@ export function FarmDirectory({farms, plots, busy, locale, perform, onPlotSaved}
 }
 
 export function FarmDetail({
-  farm, plots, locale, busy, perform, onPlotSaved, onPlotAction,
+  farm, plots:allPlots, locale, busy, perform, onPlotSaved, onPlotAction,
 }: Omit<FarmProps, 'farms'> & {farm: Farm; onPlotAction: (plot: Plot, path: string) => void}) {
   const t = (en: string, bn: string) => locale === 'bn' ? bn : en;
   const {data: capabilities} = useDoctorCapabilities();
+  const plots = allPlots.filter(plot => plot.farm_id === farm.id);
   return <>
     <header className="farm-detail-heading">
       <Link className="farm-inline-link" href={`/${locale}/farms`}>
@@ -117,22 +120,26 @@ export function FarmDetail({
         </div>
         <details className="farm-plot-editor">
           <summary>{t('Edit plot details','জমির তথ্য বদলান')}</summary>
-          <PlotForm key={`${plot.name}:${plot.area_acres}:${plot.stage}`} farms={[farm]} plot={plot}
+          <PlotForm plots={allPlots} key={`${plot.name}:${plot.area_acres}:${plot.stage}`} farms={[farm]} plot={plot}
             busy={busy} locale={locale} perform={perform} onPlotSaved={onPlotSaved}/>
+          <button className="text-link" type="button" disabled={busy} onClick={()=>{
+            if(window.confirm(plot.name+' · '+t('Delete this plot and its linked records? This cannot be undone.','জমি ও এর রেকর্ড মুছবেন? ফিরিয়ে আনা যাবে না।')))
+              void perform(()=>request('/plots/'+plot.id,{method:'DELETE'}),t('Plot deleted','জমি মুছে ফেলা হয়েছে'));
+          }}>{t('Delete plot','জমি মুছুন')}</button>
         </details>
       </article>)}
     </section>
 
     <section className="panel farm-detail-location" id="add-crop-plot" aria-labelledby="add-plot-title">
       <h2 id="add-plot-title">{t('Add a crop plot','ফসলের জমি যোগ করুন')}</h2>
-      <PlotForm farms={[farm]} fixedFarm busy={busy} locale={locale} perform={perform} onPlotSaved={onPlotSaved}/>
+      <PlotForm plots={allPlots} farms={[farm]} fixedFarm busy={busy} locale={locale} perform={perform} onPlotSaved={onPlotSaved}/>
     </section>
   </>;
 }
 
 function PlotForm({
-  farms, locale, busy, perform, onPlotSaved, fixedFarm, plot,
-}: Omit<FarmProps, 'plots'> & {fixedFarm?: boolean; plot?: Plot}) {
+  farms, plots, locale, busy, perform, onPlotSaved, fixedFarm, plot,
+}: FarmProps & {fixedFarm?: boolean; plot?: Plot}) {
   const t = (en: string, bn: string) => locale === 'bn' ? bn : en;
   const {data: capabilities, isError, refetch} = useDoctorCapabilities();
   const [farmId, setFarmId] = useState(farms[0].id);
@@ -140,16 +147,17 @@ function PlotForm({
   const [name, setName] = useState(plot?.name ?? '');
   const [area, setArea] = useState(plot?.area_acres ?? '1');
   const [stage, setStage] = useState(plot?.stage ?? 'Vegetative');
+  const validArea = !!preview(plots, area, plot?.id);
   const selectedFarm = farms.find(farm => farm.id === farmId) ?? farms[0];
 
   return <form onSubmit={event => {
     event.preventDefault();
-    if (busy || !name.trim() || Number(area) <= 0 || (!plot && !capabilities)) return;
+    if (busy || !name.trim() || !validArea || (!plot && !capabilities)) return;
     void perform(async () => {
-      const details = {name: name.trim(), area_acres: area, stage};
+      const details = {name: name.trim(), area_acres: digits(area.trim()), stage};
       const saved = plot
-        ? await request<Plot>(`/plots/${encodeURIComponent(plot.id)}`, {method: 'PATCH', body: JSON.stringify(details)})
-        : await request<Plot>('/plots', {method: 'POST', body: JSON.stringify({...details, crop, farm_id: selectedFarm.id})});
+        ? await request<SavedPlot>(`/plots/${encodeURIComponent(plot.id)}`, {method: 'PATCH', body: JSON.stringify(details)})
+        : await request<SavedPlot>('/plots', {method: 'POST', body: JSON.stringify({...details, crop, farm_id: selectedFarm.id})});
       onPlotSaved(saved, !plot);
     }, t('Plot saved','জমি সংরক্ষিত হয়েছে'));
   }}>
@@ -171,15 +179,13 @@ function PlotForm({
     </>}
     <label>{t('Plot name','জমির নাম')}<input maxLength={100} required value={name} onChange={event => setName(event.target.value)}/></label>
     <div className="form-grid">
-      <label>{t('Area (acres)','আয়তন (একর)')}
-        <input required type="number" step={plot ? 'any' : '.01'} min={plot ? '0' : '.01'} max="10000" value={area} onChange={event => setArea(event.target.value)}/>
-      </label>
+      <AreaInput locale={locale} value={area} setValue={setArea} plots={plots} replace={plot?.id}/>
       <label>{t('Crop stage','ফসলের পর্যায়')}<select value={stage} onChange={event => setStage(event.target.value)}>
         {plot && !stages.some(([value]) => value === plot.stage) && <option value={plot.stage}>{plot.stage}</option>}
         {stages.map(([en, bn]) => <option key={en} value={en}>{t(en,bn)}</option>)}
       </select></label>
     </div>
-    <button className="btn primary" disabled={busy || (!plot && !capabilities) || !name.trim() || Number(area) <= 0}>
+    <button className="btn primary" disabled={busy || (!plot && !capabilities) || !name.trim() || !validArea}>
       {plot ? t('Save plot details','জমির তথ্য সংরক্ষণ করুন') : <><Plus size={18} aria-hidden/>{t('Add plot','জমি যোগ করুন')}</>}
     </button>
   </form>;

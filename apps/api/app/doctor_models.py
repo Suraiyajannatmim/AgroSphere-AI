@@ -325,12 +325,26 @@ class DoctorRegistry:
     def screen_with_vision(self, image: Image.Image, crop: str, part: str, locale: str,
                            follow_up: Image.Image | None = None) -> dict:
         bn = locale == 'bn'
+        # Check each original separately before compositing, uploading or saving.
+        for index, photo in enumerate((image, follow_up), start=1):
+            if photo is None:
+                continue
+            flags = image_quality(photo)
+            if flags:
+                if 'low_resolution' in flags:
+                    tip = 'বড় ছবি দিন (কমপক্ষে ১৬০ × ১৬০ পিক্সেল)।' if bn else 'Use a larger photo (at least 160 × 160 pixels).'
+                elif 'underexposed' in flags or 'overexposed' in flags:
+                    tip = 'সমান আলোতে আবার ছবি তুলুন।' if bn else 'Retake it in even light.'
+                else:
+                    tip = 'ক্যামেরা স্থির রেখে আক্রান্ত অংশে ফোকাস করুন।' if bn else 'Hold the camera steady and focus on the affected area.'
+                prefix = ('প্রথম ছবি' if index == 1 else 'দ্বিতীয় ছবি') if bn else f'Photo {index}'
+                raise HTTPException(422, f'{prefix} · {tip}')
         try:
             result = doctor_vision.inspect_photo(image, crop, part, 'Bangla' if bn else 'English', follow_up)
         except HTTPException as exc:
             if exc.status_code not in (429, 502, 503, 504):
                 raise
-            if part == 'leaf' and crop in ('potato', 'tomato') and follow_up is None:
+            if part == 'leaf' and crop in CROPS and follow_up is None:
                 try:
                     return {**self.infer(image, crop), 'fallback_reason': 'vision_unavailable'}
                 except ModelBrokenError:

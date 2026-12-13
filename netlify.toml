@@ -6,10 +6,15 @@
 [build.environment]
   NODE_VERSION = "24"
   NEXT_TELEMETRY_DISABLED = "1"
-  NEXT_PUBLIC_DEPLOYMENT_TIER = "free_demo"
+  NEXT_PUBLIC_DEPLOYMENT_TIER = "cloud_demo"
 
 [[headers]]
   for = "/*"
   [headers.values]
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Explicitly request the Next.js runtime so dynamic App Router pages are served.
+# Let Netlify resolve the supported adapter version rather than pinning a legacy runtime.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {ContactFlow} from './contact-flow';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {ArrowRight, Languages, LoaderCircle, ShieldCheck, ShoppingBasket, Sprout, X} from 'lucide-react';
@@ -48,6 +49,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
     enabled: !FRONTEND_PREVIEW,
   });
   const showAccountForm = !FRONTEND_PREVIEW && (options.data?.password_login ?? !VERCEL_DEMO);
+  const [recover,setRecover] = useState(false);
   const signup = purpose === 'signup';
   const signupReady = options.data?.signup === true;
   const title = FRONTEND_PREVIEW ? t('Website preview', 'ওয়েবসাইটের প্রিভিউ')
@@ -221,6 +223,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
   }
 
   const accountLinks = <nav className={styles.mastActions} aria-label={t('Account links', 'অ্যাকাউন্টের লিংক')}>
+        <Link href={'/'+locale+'/plans'}>{t('Subscription plans', 'সাবস্ক্রিপশন প্ল্যান')}</Link>
         {!FRONTEND_PREVIEW && <Link href={`/${locale}/admin`}>
           <ShieldCheck size={17} aria-hidden="true"/>{t('Admin sign in', 'অ্যাডমিন সাইন ইন')}
         </Link>}
@@ -347,6 +350,9 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
               <input name="password" type="password" autoComplete="current-password" maxLength={1024}
                 required disabled={busy} {...fieldFeedback('password')}/>{warning('password')}
             </label>}
+            {!signup && <button type="button" className="text-link" disabled={busy} onClick={()=>setRecover(true)}>
+              {t('Forgot password?', 'পাসওয়ার্ড ভুলে গেছেন?')}
+            </button>}
             <button className={`btn primary ${styles.submit}`} disabled={busy}>
               {signup ? t('Create account', 'অ্যাকাউন্ট তৈরি করুন') : t('Sign in', 'প্রবেশ করুন')}
               {busy ? <LoaderCircle size={16} className="account-spinner" aria-hidden="true"/> : <ArrowRight size={16} aria-hidden="true"/>}
@@ -373,6 +379,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
       </Link>
       {!signup && accountLinks}
     </header>
+    {recover && <ContactFlow locale={locale} close={()=>setRecover(false)}/>}
     {signup ? <dialog ref={signupDialog} className={styles.signupDialog} aria-labelledby="account-title"
       onCancel={event => { event.preventDefault(); changePurpose('login'); }}>
       <button type="button" className={styles.signupClose} disabled={busy} onClick={() => changePurpose('login')}

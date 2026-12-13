@@ -4,6 +4,8 @@ AgroSphere is a bilingual farm workspace for Bangladesh. Farmers can screen crop
 
 ![Current AgroSphere dashboard showing a Gazipur demo plot, crop screening, and shortcuts for rain, prices and farm records](docs/screenshots/farm-overview.jpg)
 
+See [farm updates, recovery and plan setup](docs/five-features.md) to run migration 0010 and the daily rain worker. The free Farmer Pro cash report stays available independently of the optional trial. Subscription payments remain disabled.
+
 ## What you can do
 
 | Feature | What it does |

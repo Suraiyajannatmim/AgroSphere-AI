@@ -1,4 +1,4 @@
-const cacheName = 'agrosphere-notebook-v1';
+const cacheName = 'agrosphere-notebook-v2';
 const files = [
   '/offline-farm.html', '/farm-notebook.css', '/farm-notebook.js',
   '/farm-notebook.webmanifest', '/farm-notebook-192.png', '/farm-notebook-512.png'

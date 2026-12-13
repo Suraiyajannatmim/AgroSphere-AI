@@ -5,15 +5,18 @@ import Link from 'next/link';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {getSessionToken, request} from '@/lib/api';
 import type {Action, Plot} from '@/lib/types';
+import {reminderCalendar} from '@/lib/farm-planning';
 import {NOTEBOOK_KEY, saveNotebook} from '@/lib/farm-notebook';
 import {FarmLedger} from './farm-ledger';
+import {SeasonPlanner,FarmPerformanceReport} from './farm-season';
 import {StorageTracker} from './storage-tracker';
 import {CommunityReports} from './community-reports';
 import {IrrigationPlanner} from './irrigation-planner';
+import {SoilInsights} from './soil-insights';
 import {day, fields, number, stages, type FarmToolData, type Locale, type Localize, type Write} from './farm-tools-data';
 
 const tabs = [
-  ['calendar','Calendar & alerts','পঞ্জিকা ও সতর্কতা'], ['irrigation','Irrigation','সেচ'], ['ledger','Cash ledger','আয়-ব্যয়'],
+  ['soil','Soil intelligence','মাটির তথ্য'], ['irrigation','Irrigation','সেচ'], ['calendar','Calendar & alerts','পঞ্জিকা ও সতর্কতা'], ['season','Season planner','মৌসুম পরিকল্পনা'], ['report','Farm report','খামার প্রতিবেদন'], ['ledger','Cash ledger','আয়-ব্যয়'],
   ['storage','Storage','সংরক্ষণ'], ['community','Community map','এলাকার মানচিত্র'], ['offline','Offline notebook','অফলাইন খাতা'],
 ] as const;
 function subscribeHash(callback:()=>void) {
@@ -29,6 +32,12 @@ type View = {
 function Calendar({data, base, locale, t, write, busy}: View) {
   const today=data.today;
   const calendar=data.calendar;
+  function exportCalendar() {
+    const url=URL.createObjectURL(new Blob([reminderCalendar(data.reminders)],{type:'text/calendar;charset=utf-8'}));
+    const anchor=document.createElement('a'); anchor.href=url; anchor.download='agrosphere-reminders.ics';
+    document.body.append(anchor); anchor.click(); anchor.remove();
+    window.setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   return <>
     <section className="panel">
       <h2>{t('Weekly crop advisory','সাপ্তাহিক ফসল পরামর্শ')}</h2>
@@ -65,6 +74,10 @@ function Calendar({data, base, locale, t, write, busy}: View) {
       <h2>{t('Alerts and reminders','সতর্কতা ও মনে করিয়ে দেওয়া')}</h2>
       <p>{t('Alerts use saved live rainfall and recent screenings. Upcoming and due reminders are listed below.',
         'সংরক্ষিত হালনাগাদ বৃষ্টির পূর্বাভাস ও সাম্প্রতিক পরীক্ষা থেকে সতর্কতা তৈরি হয়। আসন্ন ও সময় হয়ে যাওয়া রিমাইন্ডার নিচে দেখুন।')}</p>
+      <div className="row wrap">
+        <button type="button" className="btn secondary" disabled={!data.reminders.length} onClick={exportCalendar}>{t('Export reminders to phone calendar','ফোনের পঞ্জিকায় রিমাইন্ডার নিন')}</button>
+        <small>{t('Import the downloaded calendar file and enable notifications in your calendar app.','ডাউনলোড করা ফাইল পঞ্জিকায় যোগ করে নোটিফিকেশন চালু করুন।')}</small>
+      </div>
       <ul className="farm-tool-list">
         {data.alerts.map(alert=><li key={alert.id}>
           <div><strong>{alert[locale]}</strong>{alert.source_url&&<small>{alert.detail} mm / {alert.hours} h · <a href={alert.source_url}>{t('Open-Meteo forecast','ওপেন-মিটিও পূর্বাভাস')}</a></small>}</div>
@@ -150,9 +163,10 @@ export function FarmTools({locale, plot, userId, actions}: {locale:Locale; plot?
   const qc=useQueryClient();
   const base='/farm-tools/plots/'+plot?.id;
   const key=['farm-tools',userId,plot?.id];
+  const independent=tab==='soil'||tab==='irrigation';
   const query=useQuery({
-    queryKey:key, queryFn:({signal})=>request<FarmToolData>(base,{signal}), enabled:!!plot,
-    refetchInterval:60_000,
+    queryKey:key, queryFn:({signal})=>request<FarmToolData>(base,{signal}), enabled:!!plot&&!independent,
+    refetchInterval:60_000, staleTime:30_000, refetchOnWindowFocus:false,
   });
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -176,27 +190,23 @@ export function FarmTools({locale, plot, userId, actions}: {locale:Locale; plot?
       <a href="/offline-farm.html">{t('Open offline notebook','অফলাইন খাতা খুলুন')}</a>
     </div>
   </section>;
-  if(query.isPending)return <p role="status">{t('Loading plot tools…','জমির কাজ লোড হচ্ছে…')}</p>;
-  if(query.isError)return <section className="panel">
-    <p className="error" role="alert">{query.error.message}</p>
-    <div className="row wrap">
-      <button className="btn secondary" onClick={()=>void query.refetch()}>{t('Retry','আবার চেষ্টা করুন')}</button>
-      <a className="btn secondary" href="/offline-farm.html">{t('Open offline notebook','অফলাইন খাতা খুলুন')}</a>
-    </div>
-  </section>;
-  const props={data:query.data,base,locale,t,write,busy};
+  const props=query.data?{data:query.data,base,locale,t,write,busy}:null;
   return <div className="farm-tools">
     <nav className="farm-tool-tabs" aria-label={t('Farm tools','খামারের কাজ')}>
       {tabs.map(([id,en,bn])=><a aria-current={tab===id?'page':undefined} href={'#'+id} key={id}>{t(en,bn)}</a>)}
     </nav>
     {error&&<p className="error" role="alert">{error}</p>}
-    <div key={tab} className="ui-plot-panel ui-reveal">
-      {tab==='calendar'&&<Calendar {...props}/>}
+    <div key={tab+plot.id} className="ui-plot-panel ui-reveal">
+      {!independent&&!props&&<section className="panel" role="status">{query.isError?<><p>{t('Plot records could not be loaded.','জমির রেকর্ড পাওয়া যায়নি।')}</p><button type="button" className="btn secondary" onClick={()=>void query.refetch()}>{t('Retry','আবার চেষ্টা করুন')}</button></>:<p>{t('Loading plot records…','জমির রেকর্ড আনা হচ্ছে…')}</p>}</section>}
+      {tab==='calendar'&&props&&<Calendar {...props}/>}
+      {tab==='season'&&props&&<SeasonPlanner {...props}/>}
+      {tab==='report'&&props&&<FarmPerformanceReport data={props.data} locale={locale}/>}
       {tab==='irrigation'&&<IrrigationPlanner locale={locale} plot={plot} base={base} userId={userId}/>}
-      {tab==='ledger'&&<FarmLedger {...props}/>}
-      {tab==='storage'&&<StorageTracker {...props}/>}
-      {tab==='community'&&<CommunityReports {...props}/>}
-      {tab==='offline'&&<OfflineNotebook {...props} actions={actions}/>}
+      {tab==='soil'&&<SoilInsights locale={locale} plot={plot} base={base} userId={userId}/>}
+      {tab==='ledger'&&props&&<FarmLedger {...props}/>}
+      {tab==='storage'&&props&&<StorageTracker {...props}/>}
+      {tab==='community'&&props&&<CommunityReports {...props}/>}
+      {tab==='offline'&&props&&<OfflineNotebook {...props} actions={actions}/>}
     </div>
   </div>;
 }
@@ -209,11 +219,15 @@ export function FarmToolsNotice({locale,plotId,userId}: {locale:Locale;plotId:st
     refetchInterval:60_000,
   });
   const data=query.data;
-  if(!data)return null;
+  if(query.isError || !data)return <section className="panel" role="status">
+    <h3>{t('Calendar and alerts','পঞ্জিকা ও সতর্কতা')}</h3>
+    <p>{query.isError?t('Latest alerts unavailable. Check your connection and retry.','নতুন সতর্কতা পাওয়া যায়নি। সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।'):t('Checking alerts…','সতর্কতা দেখা হচ্ছে…')}</p>
+    {query.isError&&<button type="button" className="btn secondary" onClick={()=>void query.refetch()}>{t('Retry','আবার চেষ্টা করুন')}</button>}
+  </section>;
   const due=data.reminders.filter(row=>row.due_on<=data.today).length + data.alerts.length;
   return <section className="panel row between wrap">
     <div><h3>{t('Calendar and alerts','পঞ্জিকা ও সতর্কতা')}</h3>
       <p>{due?number(due,locale)+t(' items need your attention','টি কাজে নজর দিন'):t('No alerts or reminders due','নির্ধারিত কোনো সতর্কতা বা রিমাইন্ডার নেই')}</p></div>
-    <Link className="btn secondary" href={`/${locale}/farm-tools`}>{t('Open farm tools','খামারের কাজ খুলুন')}</Link>
+    <Link className="btn secondary" href={`/${locale}/farm-tools#calendar`}>{t('Open farm tools','খামারের কাজ খুলুন')}</Link>
   </section>;
 }

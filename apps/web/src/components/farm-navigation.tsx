@@ -3,7 +3,7 @@
 import {useRef, useState} from 'react';
 import Link from 'next/link';
 import {
-  ArrowDownUp, ArrowRight, Bell, Camera, ChevronDown, Cpu, Ellipsis,
+  ArrowDownUp, ArrowRight, BadgeCheck, Bell, Camera, ChevronDown, Cpu, Ellipsis,
   History, House, ListChecks, LogOut, MapPin, Moon, NotebookPen, Phone, Settings,
   ShoppingBasket, Sprout, Sun, UserRound, X,
 } from 'lucide-react';
@@ -39,7 +39,8 @@ const groups = [
     {path:'devices', label:['Future devices','ভবিষ্যৎ ডিভাইস'], Icon:Cpu},
   ]},
 ] as const;
-type Entry = typeof farmLinks[number] | typeof shopLinks[number] | typeof groups[number]['links'][number];
+const plansLink = {path:'plans', label:['Subscription plans','সাবস্ক্রিপশন প্ল্যান'], Icon:BadgeCheck} as const;
+type Entry = typeof plansLink | typeof farmLinks[number] | typeof shopLinks[number] | typeof groups[number]['links'][number];
 type Props = {locale:Locale; route:string; farmer:boolean; demo:boolean; dark:boolean; unread:number;
   onTheme:()=>void; onSignOut:()=>void;};
 
@@ -92,6 +93,7 @@ export function WorkspaceRail({locale,route,farmer}:Pick<Props,'locale'|'route'|
     <Brand locale={locale} farmer={farmer}/>
     <nav className="farm-rail-main" aria-label={label(['Main navigation','প্রধান নেভিগেশন'],locale)}>
       {links.map(entry=><NavLink key={entry.path} entry={entry} locale={locale} route={route}/>)}
+      <NavLink entry={plansLink} locale={locale} route={route}/>
     </nav>
     {farmer&&<details className="farm-rail-more" open={groups.some(group=>group.links.some(entry=>entry.path===route||route.startsWith(entry.path+'/'))) || undefined}>
       <summary><Ellipsis size={21} aria-hidden/>{label(['More tools','আরও কাজ'],locale)}<ChevronDown size={17} aria-hidden/></summary>
@@ -162,6 +164,7 @@ function WorkspaceMore({locale,route,farmer,dark,onTheme}:Pick<Props,'locale'|'r
         </header>
         <WorkspaceProfile locale={locale} onNavigate={close}/>
         <nav aria-label={label(['Other destinations','অন্যান্য পাতা'],locale)}>
+          <NavLink entry={plansLink} locale={locale} route={route} onNavigate={close}/>
           <NavLink entry={farmer?farmLinks[3]:shopLinks[3]} locale={locale} route={route} onNavigate={close}/>
           {farmer&&groups.map(group=><section key={group.heading[0]}>
             <h3>{label(group.heading,locale)}</h3>

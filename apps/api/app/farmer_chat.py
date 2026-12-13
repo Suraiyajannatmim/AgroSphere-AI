@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
@@ -12,8 +13,9 @@ from typing import Annotated, Literal
 import httpx
 from pydantic import BaseModel, StringConstraints
 
+from . import harvest_brief, weather_resilience
 from .doctor_treatment import chat_treatment
-from .farmer_chat_market import calculate_market_turn
+from .farmer_chat_market import BUYER_ROLE, calculate_market_turn
 from .farmer_chat_scope import classify_local, language_hint, local_reply
 from .district_price_chat import district_market_turn
 from .farmer_chat_sources import _CROPS, collect_sources, resolve_crop
@@ -119,6 +121,24 @@ def groq_chat_models() -> tuple[str, ...]:
     return tuple(dict.fromkeys(filter(None, (primary, backup))))
 
 
+_CONTACT = re.compile(
+    r"[\w.+-]+@[\w.-]+\.\w+|(?<!\d)(?:\+?[8৮][8৮][ -]?)?[0০][1১](?:[ -]?\d){9}(?!\d)"
+    r"|(?:\bnid\b|national id|জাতীয় পরিচয়পত্র|এনআইডি)\s*[:#-]?\s*\d(?:[ -]?\d){9,16}(?!\d)",
+    re.I,
+)
+
+
+def _provider_input(value):
+    """Mask common contact details without changing the locally stored conversation."""
+    if isinstance(value, str):
+        return _CONTACT.sub('[redacted]', value)
+    if isinstance(value, (list, tuple)):
+        return [_provider_input(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _provider_input(v) for k, v in value.items()}
+    return value
+
+
 def groq_json(system: str, inputs: dict, tokens: int) -> dict:
     key = os.getenv('GROQ_API_KEY', '').strip()
     if not key:
@@ -126,8 +146,12 @@ def groq_json(system: str, inputs: dict, tokens: int) -> dict:
     body = dict(temperature=0.1,
                 response_format={'type': 'json_object'}, messages=[
                     {'role': 'system', 'content': system},
-                    {'role': 'user', 'content': json.dumps(inputs, ensure_ascii=False, default=str)}])
+                    {'role': 'user', 'content': json.dumps(_provider_input(inputs), ensure_ascii=False, default=str)}])
+    deadline = time.monotonic() + 12
     for candidate in groq_chat_models():
+        remaining = deadline - time.monotonic()
+        if remaining < 0.5:
+            break
         params = dict(body, model=candidate, max_completion_tokens=tokens)
         if candidate == 'qwen/qwen3.8-27b':
             params['reasoning_effort'] = 'none'
@@ -136,7 +160,7 @@ def groq_json(system: str, inputs: dict, tokens: int) -> dict:
         try:
             response = httpx.post('https://api.groq.com/openai/v1/chat/completions',
                                   headers={'Authorization': 'Bearer ' + key}, json=params,
-                                  timeout=httpx.Timeout(12, connect=3))
+                                  timeout=httpx.Timeout(remaining, connect=min(3, remaining)))
             if response.status_code != 200:
                 logging.getLogger(__name__).warning('Groq chat returned HTTP %s for %s',response.status_code,candidate)
                 if response.status_code in {400,404,429,500,502,503,504}:
@@ -227,6 +251,25 @@ def without_recount(text):
                     if sentence.strip() and not re.search(count,unicodedata.normalize('NFC',sentence),re.I))
 
 
+_MEASUREMENT = re.compile(
+    r'(?<![\d.])\d+(?:\.\d+)?\s*(?:°\s*[cf]|mm\b|kg\b|lit(?:er|re)s?\b|days?\b|hours?\b|'
+    r'মিমি|কেজি|লিটার|দিন|ঘণ্টা|টাকা|bdt\b|taka\b)|(?:৳|bdt\b)\s*\d+(?:\.\d+)?', re.I)
+
+
+def _unsupported_measurements(reply, ids, sources):
+    """Conservative numeric check, including units. A real citation alone is insufficient."""
+    def measurements(value):
+        text = value.translate(str.maketrans('০১২৩৪৫৬৭৮৯','0123456789')).casefold()
+        return {re.sub(r'\s+', '', item) for item in _MEASUREMENT.findall(text)}
+    claimed = measurements(reply)
+    if not claimed:
+        return False
+    supplied = set()
+    for key in ids:
+        supplied.update(measurements(sources[key].get('detail') or ''))
+    return not claimed.issubset(supplied)
+
+
 def unsupported_crop_advice(text):
     return bool(re.search(
         r'\d\s*(?:%|percent|শতাংশ)|শতকরা|fungicide|pesticide|insecticide|herbicide|bactericide|'
@@ -256,6 +299,84 @@ def dhaka_forecast_time(value):
     return datetime.fromisoformat(value).astimezone(_DHAKA_TIME).strftime('%Y-%m-%d %H:%M')
 
 
+_RAIN_PREPARATION = re.compile(
+    r"(?:how (?:should|can|do) (?:i|we) prepare for (?:heavy )?rain|"
+    r"(?:ভারী )?বৃষ্টির আগে (?:কী|কি) প্রস্তুতি নেব|brishti[r]? age ki prostuti nebo)[?।.! ]*",
+    re.I,
+)
+
+
+def _rain_preparation(context, bn):
+    """Use the same stored time window as the dashboard, without querying a second forecast."""
+    saved = context.get('saved_weather') or {}
+    sample = context.get('sample_outlook')
+    data = sample or (saved if saved.get('status') == 'saved forecast · fresh' else None)
+    sources = []
+    if data:
+        amount, hours = data['total_mm'], data['horizon_hours']
+        start, end = (dhaka_forecast_time(data[k]) for k in ('valid_from','horizon_valid_until'))
+        label = ('নমুনা আবহাওয়া' if bn else 'Demo weather') if sample else saved['source']
+        prefix = ('এটি নমুনা তথ্য, সরাসরি পূর্বাভাস নয়।' if bn else 'This is a simulated example, not a live forecast.') if sample else (
+            'জমির সংরক্ষিত পূর্বাভাস।' if bn else 'Saved forecast for this plot.')
+        detail = (f'{hours} ঘণ্টায় {amount} মিমি ({start} থেকে {end}, বাংলাদেশ সময়)।' if bn else
+                  f'{amount} mm over {hours} hours ({start} to {end}, Bangladesh time).')
+        if bn:
+            detail = detail.translate(str.maketrans('0123456789','০১২৩৪৫৬৭৮৯'))
+        sources.append({'label':label, 'detail':detail})
+        summary = f'{prefix} {detail}'
+    else:
+        summary = ('এই জমির হালনাগাদ পূর্বাভাস পাওয়া যায়নি।' if bn else
+                   'No current outlook is saved for this plot.')
+    advice = ('নালা পরীক্ষা করুন, পানি বের হওয়ার পথ খোলা রাখুন এবং চারা ও সংরক্ষিত ফসল রক্ষা করুন। '
+              'মাঠের কাজের আগে স্থানীয় পূর্বাভাস দেখুন। এটি সরকারি বন্যা সতর্কতা নয়।' if bn else
+              'Check drains, keep water outlets clear and protect seedlings and stored produce. '
+              'Check the latest local forecast before field work. This is not an official flood warning.')
+    return dict(text=f'{summary}\n\n{advice}', mode='tool' if data else 'limited', sources=sources,
+                actions=[dict(kind='navigate', target='/floodcrop',
+                              label='বৃষ্টির পূর্বাভাস দেখুন' if bn else 'Open rain outlook')])
+
+
+_OPEN_TASKS = re.compile(
+    r"(?:brief me on my open tasks|(?:show )?my (?:open )?tasks|আজকের কাজ|আজ কী কাজ আছে)[?।.! ]*", re.I)
+_TASK_TITLES_BN = {
+    'Review rain preparedness': 'বৃষ্টির প্রস্তুতি দেখুন',
+    'Refresh weather for your selected area': 'নির্বাচিত এলাকার আবহাওয়া হালনাগাদ করুন',
+    'Start your first crop screening': 'প্রথমবার ফসলের ছবি পরীক্ষা করুন',
+    'Compare selling options': 'বিক্রির বিকল্পগুলো তুলনা করুন',
+    'Review your crop selling plan': 'ফসল বিক্রির পরিকল্পনা যাচাই করুন',
+    'Review your crop photo screening': 'ফসলের ছবির পরীক্ষার ফল দেখুন',
+}
+
+
+def _task_briefing(context, bn):
+    """Read only the selected plot's open tasks without a remote prompt or forecast."""
+    tasks = context.get('tasks', []) if context.get('plot') else []
+    label = 'এই জমির অসমাপ্ত কাজ' if bn else 'Open tasks for this plot'
+    actions = [dict(kind='navigate', target='/action-center', label=label)]
+    sources = []
+    if not context.get('plot'):
+        text = 'অসমাপ্ত কাজ দেখতে একটি জমি বেছে নিন।' if bn else 'Select a plot to see its open tasks.'
+    elif not tasks:
+        text = 'এই জমিতে অসমাপ্ত কাজ নেই।' if bn else 'No open tasks on this plot.'
+    else:
+        lines = []
+        for task in tasks:
+            title = task['title']
+            if bn:
+                title = _TASK_TITLES_BN.get(title, title)
+            if task.get('simulated'):
+                title += ' (নমুনা)' if bn else ' (simulated)'
+            lines.append('• ' + title)
+        text = '\n'.join(lines)
+        sources.append(dict(label=label, detail='সর্বশেষ ৮টি পর্যন্ত' if bn else 'Up to 8 most recent'))
+        if any(task.get('topic') == 'flood' for task in tasks):
+            outlook = _rain_preparation(context, bn)
+            text += '\n\n' + outlook['text'].split('\n\n')[0]
+            sources.extend(outlook['sources'])
+            actions.extend(outlook['actions'])
+    return dict(text=text, mode='tool', actions=actions, sources=sources)
+
+
 def make_turn(question, locale, history, state, context, quote_lookup=None, board_lookup=None):
     crop_names = mentioned_crops(question)
     district_names = mentioned_districts(question)
@@ -265,6 +386,12 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
                            recent_topic=state.get('topic'), has_case=bool(context.get('case_id')))
     if result := local_reply(scope, fallback_lang):
         return result, state
+
+    if harvest_brief.BRIEF.fullmatch(question.strip()):
+        bn = fallback_lang == 'bn' or 'bikri korbo' in question.lower()
+        return harvest_brief.reply(context, _rain_preparation(context, bn), bn), {
+            'topic':'briefing', 'crop':(context.get('plot') or {}).get('crop',''), 'last_farm_question':question,
+        }
 
     treatment_crops = {_CROPS.get(crop_id, (crop_id,))[0].casefold() for crop_id in crop_names}
     if treatment := chat_treatment(question, fallback_lang, treatment_crops,
@@ -296,12 +423,29 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
             **state, 'treatment': True,
         }
 
-    # Later requests never forward small talk or declined turns back to the provider.
-    turns = [turn for turn in zip(history[::2], history[1::2]) if turn[1].get('mode') != 'local']
+    # Known shortcuts must not be reclassified as irrigation or send farm data off site.
+    if _OPEN_TASKS.fullmatch(question.strip()):
+        return _task_briefing(context, fallback_lang == 'bn'), {
+            'topic':'briefing', 'crop':(context.get('plot') or {}).get('crop',''), 'last_farm_question':question,
+        }
+    if _RAIN_PREPARATION.fullmatch(question.strip()):
+        return _rain_preparation(context, fallback_lang == 'bn'), {
+            'topic':'weather', 'district':context.get('district',''),
+            'crop':(context.get('plot') or {}).get('crop',''), 'last_farm_question':question,
+        }
+
+    # Keep local tools, including bid calculations, out of later provider requests.
+    turns = [turn for turn in zip(history[::2], history[1::2]) if turn[1].get('mode') not in ('local', 'tool')]
     recent = [dict(role=m['role'], text=m['text'][:720]) for turn in turns[-3:] for m in turn]
-    plan = groq_json(ROUTE, dict(question=question, history=recent, locale=locale,
-                                 previous_topic=state.get('topic'),
-                                 last_farm_question=state.get('last_farm_question')), 440)
+    local_comparison = (BUYER_ROLE.search(question) and re.search(r'\d', question)) or (
+        state.get('topic') == 'market' and state.get('market') and
+        re.fullmatch(r'\s*\d+(?:\.\d+)?\s*(?:kg|কেজি|bdt|টাকা)?[.।?]?\s*', question, re.I))
+    if local_comparison:
+        plan = {'scope':'farm', 'topic':'market', 'language':fallback_lang}
+    else:
+        plan = groq_json(ROUTE, dict(question=question, history=recent, locale=locale,
+                                     previous_topic=state.get('topic'),
+                                     last_farm_question=None if state.get('market') else state.get('last_farm_question')), 440)
     model_scope = plan.get('scope')
     if model_scope == 'harm':
         return local_reply('harm', fallback_lang), state
@@ -353,6 +497,10 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
     new_state = {**state, 'topic': topic, 'crop': crop, 'district': district,
                  'last_farm_question': state.get('last_farm_question', question[:720]) if scope == 'followup' else question[:720]}
     new_state.pop('treatment', None)
+    if topic != 'market':
+        new_state.pop('market', None)
+        if state.get('market'):
+            new_state['last_farm_question'] = question[:720]
 
     def record(key, label, data, detail='', url=None):
         evidence[key] = data
@@ -375,7 +523,7 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
                f"{details.get('crop','')} · {details.get('created_at','')[:10]}")
     if topic == 'market':
         prior_board = state.get('district_prices', {}) if state.get('topic')=='market' else {}
-        district_turn = district_market_turn(question, plan, prior_board, plot.get('crop',''),
+        district_turn = None if local_comparison else district_market_turn(question, plan, prior_board, plot.get('crop',''),
                                              context.get('district',''), lang, board_lookup)
         if district_turn:
             result, scope, source = district_turn
@@ -387,7 +535,8 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
             return output(result,'tool',['district_prices'])
         new_state.pop('district_prices',None)
         slots = plan.get('slots') if isinstance(plan.get('slots'), dict) else None
-        calc = calculate_market_turn(question, state.get('market', {}), lang, slots)
+        prior = state.get('market', {}) if state.get('topic') == 'market' else {}
+        calc = calculate_market_turn(question, prior, lang, slots)
         if calc:
             new_state['market'], result = calc
             record('calculation',t('Your buyer comparison','আপনার বাজারের হিসাব'), {},
@@ -403,6 +552,11 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
             record('quotes',t('Recorded market quotes','সংরক্ষিত বাজারদর'), quotes,
                    quote_details)
         action('navigate','/agrorescue','Compare selling options','বিক্রির বিকল্প তুলনা করুন')
+        if quotes:
+            # Preserve the date, trade type and unit together. Don't reprice a saved observation.
+            intro = t('Saved observations. Confirm the current offer with the buyer.',
+                      'সংরক্ষিত বাজারদর। বর্তমান দর ক্রেতার সঙ্গে নিশ্চিত করুন।')
+            return output(intro + '\n' + quote_details, 'tool', ['quotes'])
     if topic=='briefing':
         tasks = context.get('tasks',[])
         record('tasks',t('Open tasks for this plot','এই জমির অসমাপ্ত কাজ'), tasks,
@@ -414,19 +568,23 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
         weather = None
         if not needs_warning and same_district and context.get('coordinates'):
             try:
-                forecast = OpenMeteoProvider().forecast(*context['coordinates'])
+                forecast = (weather_resilience.forecast(*context['coordinates'], 24)
+                            if os.getenv('HOSTING_TIER') == 'cloud_demo'
+                            else OpenMeteoProvider().forecast(*context['coordinates']))
                 data = preparedness(forecast,24)
                 if data['meta']['mode'] == 'LIVE' and data['meta']['freshness'] == 'fresh':
                     weather = pick(data,('total_mm','horizon_hours','valid_from','horizon_valid_until'))
                     weather['status'] = 'live plot forecast'
+                    weather['source'] = data['meta'].get('source_name','Open-Meteo')
             except (httpx.HTTPError, ValueError, KeyError, TypeError):
                 pass
         if weather is None and same_district:
             weather = context.get('saved_weather')
         if weather:
             date = str(weather.get('valid_from',''))[:10]
-            record('weather','Open-Meteo', weather, f"{district} · {date} · {weather['status']}",
-                   'https://open-meteo.com/en/docs')
+            provider = weather.get('source', 'Open-Meteo')
+            record('weather',provider, weather, f"{district} · {date} · {weather['status']}",
+                   'https://api.met.no/' if provider == 'MET Norway' else 'https://open-meteo.com/en/docs')
         action('navigate','/floodcrop','Open rain outlook','বৃষ্টির পূর্বাভাস দেখুন')
     lookup_topic = 'health' if topic=='handoff' else topic
     if lookup_topic=='health' and (details.get('assessment') or {}).get('part')=='produce':
@@ -508,9 +666,10 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
         if not needs_warning and weather.get('status') == 'live plot forecast':
             start, end = (dhaka_forecast_time(weather[key]) for key in ('valid_from', 'horizon_valid_until'))
             amount = weather['total_mm']
-            text = t(f'Open-Meteo forecasts {amount} mm of rain at the selected plot from {start} to {end} '
+            source_bn = 'ওপেন-মেটিও' if provider == 'Open-Meteo' else provider
+            text = t(f'{provider} forecasts {amount} mm of rain at the selected plot from {start} to {end} '
                      '(Bangladesh time). Check the rain outlook again before planning field work.',
-                     f'ওপেন-মেটিও অনুযায়ী নির্বাচিত জমিতে {start} থেকে {end} পর্যন্ত (বাংলাদেশ সময়) '
+                     f'{source_bn} অনুযায়ী নির্বাচিত জমিতে {start} থেকে {end} পর্যন্ত (বাংলাদেশ সময়) '
                      f'{amount} মিমি বৃষ্টির পূর্বাভাস। মাঠের কাজ ঠিক করার আগে আবার পূর্বাভাস দেখুন।')
             if bn:
                 text = text.translate(str.maketrans('0123456789', '০১২৩৪৫৬৭৮৯'))
@@ -535,6 +694,8 @@ def make_turn(question, locale, history, state, context, quote_lookup=None, boar
         reply = None
     ids = answer.get('citations') or []
     ids = [i for i in ids if isinstance(i,str) and i in sources] if isinstance(ids,list) else []
+    if reply and _unsupported_measurements(reply, ids, sources):
+        reply = None
     if guide_ids:
         if reply and set(ids).intersection(guide_ids) and not unsupported_crop_advice(reply):
             if additional:

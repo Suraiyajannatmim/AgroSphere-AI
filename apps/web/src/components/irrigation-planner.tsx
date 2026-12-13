@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import {WaterCalculator} from './water-calculator';
 import {useQuery} from '@tanstack/react-query';
 import {CalendarDays, CloudRain, Droplet, Leaf, MapPin, RefreshCw, Ruler} from 'lucide-react';
 import {ApiError, formatTime, request} from '@/lib/api';
@@ -30,7 +31,8 @@ export function IrrigationPlanner({plot, locale, base, userId}: {
     queryFn: ({signal}) => request<Outlook>(base + '/irrigation', {signal, cache: 'no-store'}),
     enabled: supported,
     retry: false,
-    staleTime: 60_000,
+    staleTime: 600_000,
+    refetchOnWindowFocus: false,
     refetchInterval: ({state}) => state.error instanceof ApiError && [409, 422].includes(state.error.status)
       ? false : WEATHER_REFRESH_MS,
   });
@@ -62,7 +64,7 @@ export function IrrigationPlanner({plot, locale, base, userId}: {
     </dl>
 
     {!supported ? <section className="panel">
-      <p>{t('Choose a tomato or potato plot for an irrigation estimate.', 'সেচের হিসাব দেখতে টমেটো বা আলুর জমি বেছে নিন।')}</p>
+      <p>{t('Automatic crop-stage forecast supports tomato and potato. The water calculator below works for any plot.', 'স্বয়ংক্রিয় পূর্বাভাস টমেটো ও আলুর জন্য। নিচের পানির হিসাব সব জমির জন্য ব্যবহার করুন।')}</p>
     </section> : forecast.isPending ? <section className="panel" role="status">
       {t('Getting the forecast and calculating water needs…', 'পূর্বাভাস থেকে পানির চাহিদা হিসাব হচ্ছে…')}
     </section> : forecast.isError || !plan || !today ? <section className="panel irrigation-empty">
@@ -70,7 +72,7 @@ export function IrrigationPlanner({plot, locale, base, userId}: {
         ? t('Save your farm location to get a forecast for this plot.', 'এই জমির পূর্বাভাস পেতে খামারের অবস্থান সংরক্ষণ করুন।')
         : forecast.error instanceof ApiError && forecast.error.status === 422
           ? t('Save the crop’s current growth stage in Calendar & alerts.', 'পঞ্জিকা ও সতর্কতায় ফসলের বর্তমান বৃদ্ধির পর্যায় সংরক্ষণ করুন।')
-          : t('The weather forecast is unavailable right now.', 'আবহাওয়ার পূর্বাভাস এখন পাওয়া যাচ্ছে না।')}</p>
+          : t('Weather-based estimate is unavailable. Use the water calculator below with your field measurements.', 'আবহাওয়াভিত্তিক হিসাব পাওয়া যাচ্ছে না। নিচে জমির মাপ দিয়ে পানির হিসাব করুন।')}</p>
       {needsLocation ? <Link className="btn secondary" href={locationLink}>{t('Set farm location', 'খামারের অবস্থান দিন')}</Link>
         : forecast.error instanceof ApiError && forecast.error.status === 422 ? <a className="btn secondary" href="#calendar">
           {t('Open calendar', 'পঞ্জিকা খুলুন')}</a>
@@ -137,5 +139,6 @@ export function IrrigationPlanner({plot, locale, base, userId}: {
         </div>
       </details>
     </>}
+    <WaterCalculator key={plot.id} plot={plot} locale={locale}/>
   </section>;
 }

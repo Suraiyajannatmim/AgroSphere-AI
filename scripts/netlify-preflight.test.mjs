@@ -81,3 +81,36 @@ test('warm-up retries wait with backoff instead of burning attempts in milliseco
   assert.deepEqual(waits, [1000, 2000]);
   assert.ok(waits.reduce((a, b) => a + b, 0) >= 3000);
 });
+
+test('production uses canonical site origin even when a deploy-specific URL exists', async () => {
+  const env = {
+    CONTEXT: 'production',
+    NEXT_PUBLIC_API_URL: 'https://api.example.org/api/v1',
+    URL: 'https://agrosphere.netlify.app',
+    DEPLOY_PRIME_URL: 'https://version123--agrosphere.netlify.app',
+  };
+  const fetcher = async (_url, options) => {
+    assert.equal(options.headers.Origin, env.URL);
+    return new Response(JSON.stringify({status: 'ok'}), {
+      headers: {'access-control-allow-origin': env.URL},
+    });
+  };
+  assert.equal((await verifyDeployment(env, fetcher, {
+    attempts: 1, resolveDns: async () => [],
+  })).cors_checked, true);
+});
+
+test('deploy previews still require their own origin and report it on failure', async () => {
+  const env = {
+    CONTEXT: 'deploy-preview',
+    NEXT_PUBLIC_API_URL: 'https://api.example.org/api/v1',
+    URL: 'https://agrosphere.netlify.app',
+    DEPLOY_PRIME_URL: 'https://deploy-preview-1--agrosphere.netlify.app',
+  };
+  await assert.rejects(verifyDeployment(env, async (_url, options) => {
+    assert.equal(options.headers.Origin, env.DEPLOY_PRIME_URL);
+    return new Response(JSON.stringify({status: 'ok'}), {
+      headers: {'access-control-allow-origin': env.URL},
+    });
+  }, {attempts: 1, resolveDns: async () => []}), /CORS_ORIGINS must include https:\/\/deploy-preview-1--agrosphere\.netlify\.app/);
+});

@@ -20,7 +20,11 @@ CASES = '/api/v1/doctor/cases'
 
 def photo(color):
     stream = io.BytesIO()
-    Image.new('RGB', (80, 60), color).save(stream, 'PNG')
+    # Deterministic detail outside the color probe so both views pass the quality check.
+    frame = Image.new('RGB', (240, 180), color)
+    for x in range(80, 240, 8):
+        frame.paste('white', (x, 0, x+4, 180))
+    frame.save(stream, 'PNG')
     return ('crop.png', stream.getvalue(), 'image/png')
 
 
@@ -37,8 +41,8 @@ def vision(monkeypatch):
             first = image.getpixel((40, 30))
             assert first[0] > 235 and first[1] < 15 and first[2] < 15
             if 'two panels' in prompt:
-                assert 'top then bottom' in prompt and image.size == (80, 128)
-                last = image.getpixel((40, 98))
+                assert 'top then bottom' in prompt and image.size == (240, 368)
+                last = image.getpixel((40, 218))
                 assert max(last[1:]) > 235 and last[0] < 15
         calls.append(prompt)
         label = 'Two views of the lesion' if 'two panels' in prompt else 'First view'
@@ -103,6 +107,16 @@ def test_invalid_context_and_invalid_preview_photo_never_reach_provider(client, 
     files = {'image': photo('red'), 'follow_up_image': ('second.png', b'bad image')}
     assert client.post(CASES, data={'crop': 'auto'}, files=files).status_code == 415
     assert not vision and client.get(CASES).json()['total'] == 0
+
+
+def test_unclear_second_photo_keeps_original_and_avoids_second_request(client, session, vision):
+    first = saved(client, session)
+    path = CASES + '/' + first['id']
+    file = io.BytesIO()
+    Image.new('RGB', (250, 250), 'gray').save(file, 'PNG')
+    response = client.post(path + '/follow-up', files={'image':('bad.png',file.getvalue(),'image/png')})
+    assert response.status_code == 422 and 'দ্বিতীয় ছবি' in response.text
+    assert len(vision) == 1 and client.get(path).json()['photo_count'] == 1
 
 
 def test_negative_leaf_assessment_requires_both_views_to_agree(client, session, vision, monkeypatch):

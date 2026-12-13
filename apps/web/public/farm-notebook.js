@@ -6,6 +6,7 @@ const snapshot = document.getElementById('snapshot');
 const password = document.getElementById('password');
 const form = document.getElementById('unlock');
 const forget = document.getElementById('forget');
+let unlockGeneration = 0;
 
 function fromBase64(value) {
   return Uint8Array.from(atob(value), character => character.charCodeAt(0));
@@ -20,6 +21,7 @@ function paragraph(container, tag, text) {
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
+  const generation = ++unlockGeneration;
   snapshot.replaceChildren();
   status.textContent = '';
   try {
@@ -36,7 +38,7 @@ form.addEventListener('submit', async event => {
     }, secret, {name:'AES-GCM', length:256}, false, ['decrypt']);
     const bytes = await crypto.subtle.decrypt({name:'AES-GCM', iv:fromBase64(envelope.iv)}, cipher, fromBase64(envelope.data));
     const data = JSON.parse(new TextDecoder().decode(bytes));
-    if (raw !== localStorage.getItem(key)) return;
+    if (generation !== unlockGeneration || raw !== localStorage.getItem(key)) return;
     snapshot.lang = data.locale;
     const time = new Intl.DateTimeFormat(data.locale === 'bn' ? 'bn-BD' : 'en-BD', {
       dateStyle:'medium', timeStyle:'short', timeZone:'Asia/Dhaka'
@@ -49,17 +51,21 @@ form.addEventListener('submit', async event => {
       for (const item of group.items) paragraph(list, 'li', item);
     }
   } catch {
+    if (generation !== unlockGeneration) return;
     status.textContent = 'Could not unlock this copy. Check your passphrase. / খাতা খোলা যায়নি। পাসওয়ার্ড দেখুন।';
   } finally {
-    password.value = '';
+    if (generation === unlockGeneration) password.value = '';
   }
 });
 
 function lock() {
+  unlockGeneration++;
   snapshot.replaceChildren();
   password.value = '';
 }
+document.getElementById('lock').addEventListener('click', lock);
 window.addEventListener('pagehide', lock);
+document.addEventListener('visibilitychange', () => {if (document.hidden) lock();});
 window.addEventListener('storage', event => { if (event.key === key) lock(); });
 forget.addEventListener('click', () => {
   if (!window.confirm('Delete the offline copy on this device? / এই ডিভাইসের অফলাইন কপি মুছবেন?')) return;

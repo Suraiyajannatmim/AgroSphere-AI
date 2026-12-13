@@ -55,6 +55,8 @@ test('new farmer recovers the farm list, creates a farm and saves a potato plot 
  const created=page.waitForResponse(response=>response.url()===api+'/plots'&&response.request().method()==='POST');
  await page.getByRole('button',{name:'Create crop plot'}).click();
  expect((await created).ok()).toBeTruthy();
+ await page.getByRole('dialog').getByText('Continue').click();
+ await page.getByRole('dialog').getByText('Maybe later').click();
  const saved=await (await request.get(api+'/plots',{headers})).json();
  expect(saved).toEqual(expect.arrayContaining([expect.objectContaining({name:'FF',crop:'potato'})]));
 });
@@ -166,8 +168,14 @@ test('unavailable crop model disables screening',async({page,request})=>{
  });
  await page.goto('/en/agrodoctor');
  await expect(page.getByText('Model unavailable for this crop.')).toBeVisible();
- await expect(page.getByRole('button',{name:'Choose a photo'})).toBeDisabled();
- await expect(page.getByRole('button',{name:'Screen & save observation'})).toBeDisabled();
+ // Local file selection is still possible. A disabled crop must never submit that photo.
+ const uploads:string[]=[];
+ page.on('request', r=>{if(r.method()==='POST' && r.url().includes('/doctor/cases'))uploads.push(r.url())});
+ await page.getByLabel('Upload leaf photo',{exact:true}).setInputFiles(photo);
+ await expect(page.getByAltText('Selected leaf for screening')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Screen & save observation'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Screen photo',exact:true})).toHaveCount(0);
+ expect(uploads).toEqual([]);
 });
 
 test('delayed plot creation respects a newer selected plot',async({page,request})=>{

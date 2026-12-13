@@ -217,6 +217,39 @@ def test_live_weather_requires_consent_and_never_forwards_coordinates_to_groq(mo
     assert reply['mode'] == 'tool' and 'Bangladesh time' in reply['text']
     assert '23.98765' not in str(inputs) and '90.12345' not in str(inputs)
 
+    def backup(lat, lon, horizon):
+        assert horizon == 24
+        data = forecast(None, lat, lon)
+        data['meta']['source_name'] = 'MET Norway'
+        return data
+    monkeypatch.setenv('HOSTING_TIER', 'cloud_demo')
+    monkeypatch.setattr(chat.weather_resilience, 'forecast', backup)
+    reply, _ = chat.make_turn('Will it rain?', 'en', [], {}, {**context,'coordinates':(23.98765,90.12345)})
+    assert 'MET Norway' in reply['text'] and 'Open-Meteo' not in reply['text']
+    assert reply['sources'][0]['url'] == 'https://api.met.no/'
+
+
+def test_verified_quote_uses_exact_row_and_skips_generated_answer(monkeypatch):
+    def planner(system, data, tokens):
+        assert 'evidence' not in data
+        return {'topic':'market', 'trade_type':'wholesale','scope':'farm'}
+    monkeypatch.setattr(chat,'groq_json',planner)
+    monkeypatch.setattr(chat,'district_market_turn',lambda *args:None)
+    rows = [dict(market='Farm Test',commodity='tomato',price='51.25',unit='BDT/kg',
+                 price_type='wholesale',observed_at='2026-12-05')]
+    result, _ = chat.make_turn('Show recorded tomato prices', 'en', [], {}, {},
+                               quote_lookup=lambda *_:rows)
+    assert result['mode'] == 'tool'
+    assert 'Farm Test · tomato · wholesale · 51.25 BDT/kg · 2026-12-05' in result['text']
+
+
+def test_measurements_require_the_cited_value_and_unit():
+    sources = {'guide':{'detail':'check in ৭ দিন'}, 'other':{'detail':'12 mm'}}
+    assert not chat._unsupported_measurements('7 দিন', ['guide'], sources)
+    assert chat._unsupported_measurements('7 mm', ['guide'], sources)
+    assert chat._unsupported_measurements('১২ mm', ['guide'], sources)
+    assert not chat._unsupported_measurements('১২ mm', ['other'], sources)
+
 
 def test_market_followup_without_provider(client,session):
     body = {'plot_id':session['plot_id']}
