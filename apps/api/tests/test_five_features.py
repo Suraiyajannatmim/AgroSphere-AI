@@ -128,7 +128,7 @@ def test_locations_and_plot_totals(client, inbox):
         assert result['classification']==size
     assert result['acres']=='5.00'
     assert client.patch(row,json={'area_acres':'0'}).status_code==422
-    stranger = client.post(ROOT+'/auth/demo',json={}).json()
+    stranger = client.post(ROOT+'/test/farm',json={}).json()
     assert client.patch(row,headers={'Authorization':'Bearer '+stranger['token']},json={'area_acres':'2'}).status_code==404
     assert client.delete(row).json()['farmer_size']['classification']=='small'
     assert client.delete(farms+'/'+first).json()['farmer_size']['classification'] is None

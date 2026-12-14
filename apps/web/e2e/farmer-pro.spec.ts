@@ -1,3 +1,4 @@
+import {openTestFarm} from './farm-fixture';
 import {expect, test} from '@playwright/test';
 
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8000/api/v1';
@@ -10,7 +11,7 @@ for (const bn of [true,false]) {
       test.skip(!baseURL || ![api,baseURL].every(url=>['localhost','127.0.0.1'].includes(new URL(url).hostname)));
       await page.route('**/api/v1/**',route=>route.request().url().startsWith(api+'/')?route.continue():route.abort());
       await page.goto('/'+locale);
-      await page.getByRole('button',{name:bn?'ডেমো খামার দেখুন':'Explore a demo farm'}).click();
+      await openTestFarm(page);
       await expect(page.getByRole('heading',{name:bn?'আমার খামার':'My farm',exact:true})).toBeVisible();
       const token = await page.evaluate(()=>localStorage.getItem('agrosphere-token'));
       const headers = {Authorization:'Bearer '+token};

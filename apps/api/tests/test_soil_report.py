@@ -24,6 +24,6 @@ def test_scan_requires_owner_and_consent(client,session,monkeypatch):
     path='/api/v1/farm-tools/plots/'+session['plot_id']+'/soil/scan'
     files={'image':('r.png',b'fake','image/png')}
     assert client.post(path,files=files).status_code==422
-    other=client.post('/api/v1/auth/demo',json={}).json()
+    other=client.post('/api/v1/test/farm',json={}).json()
     assert client.post(path,files=files,data={'consent':'yes'},headers={'Authorization':'Bearer '+other['token']}).status_code==404
     assert client.post(path,files=files,data={'consent':'yes'}).status_code==200

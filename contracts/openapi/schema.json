@@ -6,42 +6,6 @@
     "version": "1.0.0"
   },
   "paths": {
-    "/api/v1/auth/demo": {
-      "post": {
-        "summary": "Login",
-        "operationId": "login_api_v1_auth_demo_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DemoLogin"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/auth/logout": {
       "post": {
         "summary": "Logout",
@@ -7430,20 +7394,6 @@
           "password"
         ],
         "title": "Credentials"
-      },
-      "DemoLogin": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 80,
-            "minLength": 1,
-            "title": "Name",
-            "default": "Demo farmer"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "DemoLogin"
       },
       "DeviceInput": {
         "properties": {

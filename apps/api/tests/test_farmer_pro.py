@@ -43,7 +43,7 @@ def test_role_and_strict_opt_in(client):
     client.headers['Authorization'] = 'Bearer ' + customer.json()['token']
     assert client.get(PRO).status_code == 403
     assert client.put(PRO, json={'active': True}).status_code == 403
-    farmer = client.post('/api/v1/auth/demo', json={}).json()
+    farmer = client.post('/api/v1/test/farm', json={}).json()
     client.headers['Authorization'] = 'Bearer ' + farmer['token']
     for data in [{'active': 'false'}, {'active': True, 'plan': 'paid'}, {'active': True, 'owner_id': 'other'}]:
         assert client.put(PRO, json=data).status_code == 422
@@ -54,7 +54,7 @@ def test_cash_report_is_private_and_leaving_preserves_ledger(client, session):
     today = _today()
     first = session['plot_id']
     second = new_plot(client, 'tomato')['id']
-    other = client.post('/api/v1/auth/demo', json={}).json()
+    other = client.post('/api/v1/test/farm', json={}).json()
     headers = {'Authorization': 'Bearer ' + other['token']}
 
     def entry(plot, amount, days=0, sale=False, auth=None):

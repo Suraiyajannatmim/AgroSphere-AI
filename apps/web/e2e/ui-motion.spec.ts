@@ -63,7 +63,7 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
 });
 
 test('workspace navigation keeps the session and respects reduced motion', async({page,request})=>{
-  const demo=await request.post(api+'/auth/demo',{data:{}});
+  const demo=await request.post(api+'/test/farm',{data:{}});
   expect(demo.ok()).toBeTruthy();
   const {token}=await demo.json();
   try {

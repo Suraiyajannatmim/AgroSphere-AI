@@ -1,0 +1,5 @@
+# Administrative map preview references
+
+- District points: existing `apps/api/app/district_points.json`, retained unchanged and keyed by the project's administrative catalog IDs.
+- Division and upazila points: adapted from [Open Admin Data — Bangladesh Administrative Divisions](https://github.com/open-admin-data/bangladesh-administrative-divisions/tree/1731ee8585a32ad62f5c898f8e8e3f7659b1aa5a), copyright (c) 2026 jakkrapongt, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Extracted latitude/longitude and matched each entry to the existing catalog by bilingual names and parent district. All 495 catalog upazilas matched uniquely; no provider lookup is required to center the map.
+- These are approximate public reference points, not surveyed farm locations. Union and ward selections keep the containing upazila preview; the user can refine the actual point via map click, search or coordinates. Changing administrative selections clears a previous draft pin and consent. The preview alone never sets saved coordinates.

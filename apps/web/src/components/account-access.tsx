@@ -13,7 +13,7 @@ type Locale = 'en' | 'bn';
 type Role = 'farmer' | 'customer' | 'admin';
 type Purpose = 'login' | 'signup';
 type AccountOptions = {
-  demo: boolean; signup: boolean; password_login: boolean;
+  signup: boolean; password_login: boolean;
 };
 type SignupProfile = {
   name: string; age: number; role: 'farmer' | 'customer'; national_id: string; address: string;
@@ -53,7 +53,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
   const signup = purpose === 'signup';
   const signupReady = options.data?.signup === true;
   const title = FRONTEND_PREVIEW ? t('Website preview', 'ওয়েবসাইটের প্রিভিউ')
-    : !showAccountForm ? t('Explore AgroSphere', 'অ্যাগ্রোস্ফিয়ার ঘুরে দেখুন')
+    : !showAccountForm ? t('Sign-in is unavailable', 'এখন সাইন ইন করা যাচ্ছে না')
     : signup ? t('Create your account', 'অ্যাকাউন্ট তৈরি করুন') : t('Sign in to AgroSphere', 'অ্যাগ্রোস্ফিয়ারে প্রবেশ করুন');
   const mobileFormat = t('Enter a Bangladesh mobile number, such as 01712345678 or +8801712345678.',
     'বাংলাদেশের একটি মোবাইল নম্বর লিখুন, যেমন ০১৭১২৩৪৫৬৭৮ বা +৮৮০১৭১২৩৪৫৬৭৮।');
@@ -107,7 +107,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
     window.location.assign(`/${locale}/${dest}`);
   }
 
-  async function run(stage: Purpose | 'demo', action: () => Promise<void>) {
+  async function run(stage: Purpose, action: () => Promise<void>) {
     if (pending.current) return;
     pending.current = true;
     setBusy(true);
@@ -253,9 +253,6 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
         )}</p>}
         {FRONTEND_PREVIEW && <p>{t('Sign-in, account creation, and farm tools will be available when the AgroSphere API is connected.',
           'অ্যাগ্রোস্ফিয়ার এপিআই সংযুক্ত হলে সাইন ইন, অ্যাকাউন্ট তৈরি ও খামারের টুল ব্যবহার করা যাবে।')}</p>}
-        {VERCEL_DEMO && !showAccountForm && <p>{t('Start a private demo workspace with a sample farm. Use sample data. Uploaded photos may reset.',
-          'নমুনা খামার নিয়ে একটি ব্যক্তিগত ডেমো শুরু করুন। নমুনা তথ্য ব্যবহার করুন। আপলোড করা ছবি মুছে যেতে পারে।')}</p>}
-        {VERCEL_DEMO && !showAccountForm && options.isError && <p className="error" role="alert">{t('The demo service is temporarily unavailable.', 'ডেমো সেবাটি সাময়িকভাবে পাওয়া যাচ্ছে না।')}</p>}
         {showAccountForm && signup && !signupReady && <p className="notice" role="status">
           {options.isPending ? t('Checking whether signup is available…', 'নতুন অ্যাকাউন্ট খোলা যাবে কি না দেখা হচ্ছে…')
             : t('Signup is unavailable. You can still sign in to an existing account.',
@@ -359,16 +356,6 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
             </button>
           </form>}
         {error && <p className="error" role="alert">{error}</p>}
-        {(VERCEL_DEMO || (options.data?.demo && !marketplace)) && (!signup || !signupReady) &&
-        <button type="button" className={`btn ${showAccountForm ? 'secondary' : 'primary'} ${styles.demo}`} disabled={busy || !options.data?.demo}
-          onClick={() => void run('demo', async () => {
-            const {token} = await request<{token: string}>('/auth/demo', {
-              method: 'POST', body: JSON.stringify({name: t('Demo farmer', 'ডেমো কৃষক')}),
-            });
-            finish({token, user: {role: 'farmer'}});
-          })}>
-          <Sprout size={18} aria-hidden="true"/>{t('Explore a demo farm', 'ডেমো খামার দেখুন')}
-        </button>}
         {signup && <div className={styles.signupLinks}>{accountLinks}</div>}
       </section>;
 

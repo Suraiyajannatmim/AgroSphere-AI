@@ -1,10 +1,11 @@
+import {openTestFarm, useSampleRain} from './farm-fixture';
 import {expect, test} from '@playwright/test';
 
 // These cases create isolated demo conversations. Never use a live API here.
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8000/api/v1';
 test('saved selling plan and hypothetical loss appear together in plot chat', async ({page,request,baseURL}) => {
   test.skip(!baseURL || ![api,baseURL].every(url=>['localhost','127.0.0.1'].includes(new URL(url).hostname)));
-  const {token, plot_id} = await (await request.post(api+'/auth/demo', {data:{}})).json();
+  const {token, plot_id} = await (await request.post(api+'/test/farm', {data:{}})).json();
   const headers = {Authorization:'Bearer '+token};
   const plan = await request.post(api+'/rescue/plans', {headers, data:{
     plot_id, scenario_mode:'DEMO', ready_to_sell:true, harvested_kg:'100', cold_storage:true,
@@ -30,7 +31,8 @@ for (const bn of [false, true]) {
     test.skip(!baseURL || !local(baseURL) || !local(api), 'Only run against the local QA stack');
     await page.route('**/api/v1/**', route => route.request().url().startsWith(api + '/') ? route.continue() : route.abort());
     await page.goto(bn ? '/bn' : '/en');
-    await page.getByRole('button', {name: bn ? 'ডেমো খামার দেখুন' : 'Explore a demo farm'}).click();
+    await useSampleRain(page);
+    await openTestFarm(page);
     await expect(page.getByText(bn ? '১১৪ মিমি' : '114 mm', {exact:true})).toBeVisible({timeout:12000});
     await page.getByRole('button', {name: bn ? 'কৃষি সহায়ক' : 'Farmer chat', exact:true}).click();
     const dialog = page.getByRole('dialog');

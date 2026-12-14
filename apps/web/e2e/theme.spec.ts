@@ -1,8 +1,9 @@
+import {openTestFarm} from './farm-fixture';
 import {expect, test} from '@playwright/test';
 
 test('appearance follows the browser across navigation, locale changes and reloads', async ({page}) => {
   await page.goto('/en');
-  await page.getByRole('button', {name: 'Explore a demo farm', exact: true}).click();
+  await openTestFarm(page);
   await expect(page).toHaveURL(/\/en\/dashboard$/);
 
   const html = page.locator('html');
@@ -32,7 +33,7 @@ test('appearance follows the browser across navigation, locale changes and reloa
   await expect(page).toHaveURL(/\/en$/);
   await expect(page.locator('.account-form')).toHaveCSS('background-color', 'rgb(32, 45, 35)');
 
-  await page.getByRole('button', {name: 'Explore a demo farm', exact: true}).click();
+  await openTestFarm(page);
   await expect(page).toHaveURL(/\/en\/dashboard$/);
   await page.getByRole('button', {name: 'Light theme', exact: true}).click();
   await page.reload();

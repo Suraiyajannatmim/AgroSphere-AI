@@ -29,7 +29,7 @@ def test_lab_records_private_and_validated(client,session):
     assert client.get(base).json()[0]['ph']==6.2
     assert client.post(base,json={**payload,'ph':15}).status_code==422
     assert client.post(base,json={**payload,'ph':None}).status_code==422
-    other=client.post('/api/v1/auth/demo',json={}).json()
+    other=client.post('/api/v1/test/farm',json={}).json()
     headers={'Authorization':'Bearer '+other['token']}
     assert client.get(base,headers=headers).status_code==404
     path='/api/v1/farm-tools/soil/samples/'+sample['id']

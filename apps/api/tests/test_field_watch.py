@@ -87,7 +87,7 @@ def test_private_boundary_weekly_reports_alerts_and_idempotence(client, session,
     assert client.put(path, json={'vertices': moved, 'enabled': True}).is_success
     data = client.get(path).json()
     assert data['boundary']['version'] != version and data['observations'][0]['version'] == version
-    other = client.post('/api/v1/auth/demo', json={}).json()
+    other = client.post('/api/v1/test/farm', json={}).json()
     headers = {'Authorization': 'Bearer ' + other['token']}
     assert client.get(path, headers=headers).status_code == 404
     assert client.get(path + '/images/' + latest['id'] + '/ndvi', headers=headers).status_code == 404

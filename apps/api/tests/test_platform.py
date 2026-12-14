@@ -15,7 +15,7 @@ def client():
     with TestClient(app) as c:yield c
 @pytest.fixture
 def session(client):
-    result=client.post('/api/v1/auth/demo',json={}).json()
+    result=client.post('/api/v1/test/farm',json={}).json()
     client.headers['Authorization']='Bearer '+result['token']
     return result
 def picture():
@@ -23,22 +23,38 @@ def picture():
 def test_private_sessions_and_farms(client,session):
     assert client.get('/api/v1/health').json()['status']=='ok'
     plot=client.get('/api/v1/plots').json()[0]
-    other=client.post('/api/v1/auth/demo',json={'name':'Other'}).json()
+    other=client.post('/api/v1/test/farm',json={'name':'Other'}).json()
     assert client.get('/api/v1/plots/'+plot['id'],headers={'Authorization':'Bearer '+other['token']}).status_code==404
     assert client.post('/api/v1/farms',json={'name':'Farm','district':'Dhaka','latitude':23,'longitude':90}).status_code==422
 
-def test_hosted_demo_allows_sample_farms_without_account_registration(client, monkeypatch):
+def test_hosted_demo_does_not_allow_anonymous_farms(client, monkeypatch):
     monkeypatch.setenv('HOSTING_TIER', 'vercel_demo')
     monkeypatch.delenv('ENABLE_DEMO_LOGIN', raising=False)
     options = client.get('/api/v1/auth/options').json()
-    assert options['demo'] and not options['signup'] and not options['otp']
-    for route in ('register', 'signup', 'login', 'password', 'otp/start', 'otp/verify'):
+    assert not options['demo'] and not options['signup'] and not options['otp']
+    for route in ('demo', 'register', 'signup', 'login', 'password', 'otp/start', 'otp/verify'):
         assert client.post('/api/v1/auth/' + route, json={}).status_code == 403
-    demo = client.post('/api/v1/auth/demo', json={})
-    assert demo.status_code == 200
-    headers = {'Authorization': 'Bearer ' + demo.json()['token']}
-    assert client.get('/api/v1/farms', headers=headers).json()[0]['name'] == 'Gazipur Demo Farm'
     assert client.get('/api/v1/farms').status_code == 401
+
+
+def test_demo_route_removed_even_with_legacy_setting(client, monkeypatch):
+    monkeypatch.setenv('ENABLE_DEMO_LOGIN', '1')
+    assert client.get('/api/v1/auth/options').json()['demo'] is False
+    assert client.post('/api/v1/auth/demo', json={}).status_code == 404
+    assert client.get('/api/v1/me').status_code == 401
+
+
+def test_existing_anonymous_demo_tokens_are_rejected(client, session):
+    from app.db import Session, User
+    with Session() as db:
+        account = db.get(User, session['user_id'])
+        account.email = None
+        assert account.is_demo and account.phone is None
+        db.commit()
+    assert client.get('/api/v1/me').status_code == 401
+    assert client.get('/api/v1/farms').status_code == 401
+
+
 def test_upload_history_feedback_export_delete(client,session):
     r=client.post('/api/v1/doctor/cases',data={'plot_id':session['plot_id']},files={'image':('leaf.jpg',picture(),'image/jpeg')})
     assert r.status_code==200,r.text
@@ -120,7 +136,7 @@ def test_area_change_consent_ownership_zero_coordinates_and_forecast_reset(clien
     payload={'latitude':0,'longitude':0,'location_consent':True,'location_name':'Equator test point','district':'Selected area','country':''}
     assert client.patch(f"/api/v1/farms/{farm['id']}/location",json={**payload,'location_consent':False}).status_code==422
     assert client.patch(f"/api/v1/farms/{farm['id']}/location",json={**payload,'latitude':91}).status_code==422
-    other=client.post('/api/v1/auth/demo',json={}).json()
+    other=client.post('/api/v1/test/farm',json={}).json()
     assert client.patch(f"/api/v1/farms/{farm['id']}/location",json=payload,headers={'Authorization':'Bearer '+other['token']}).status_code==404
     saved=client.patch(f"/api/v1/farms/{farm['id']}/location",json=payload)
     assert saved.status_code==200 and saved.json()['name']==farm['name']

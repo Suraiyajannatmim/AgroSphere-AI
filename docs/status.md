@@ -1,3 +1,9 @@
+## Account-only farm access · 14 December 2026
+
+The farm dashboard requires sign-in in English and Bangla. The API no longer offers demo sessions or accepts existing anonymous demo tokens. No database cleanup is needed. Public plans and marketplace browsing remain available. Update both the frontend and API to apply this change on a hosted site.
+
+Local checks passed for the production build, 517 API tests and 115 web unit tests. Chromium passed 78 of 79 tests on the full run. The remaining journey expected a demo-only link. After updating that assertion, all nine sign-in and journey checks passed. Browser tests use an isolated database, local model bundles and a test outbox. Use tests.browser_api:app on loopback only for browser tests. The normal app.main:app has no farm fixture endpoint.
+
 ## District weather and public subscriptions · 14 December 2026
 
 The dashboard uses a consented farm location first. For a registered farmer without a pin, it can request a district estimate from GET /api/v1/weather/plots/{plot_id}/district. The service checks ownership and sends only a public district point to the weather providers. The 64 district points in app/district_points.json use the same IDs and licensed snapshot as the Bangladesh selector. Unsupported districts still require a pin. Provider errors offer retry. The estimate never changes the farm, generates alerts or writes plot readiness history. Demo farms retain their sample label.

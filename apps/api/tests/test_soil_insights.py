@@ -42,7 +42,7 @@ def test_soil_endpoint_enforces_plot_ownership(client,session,monkeypatch):
     monkeypatch.setattr(s,'outlook',lambda _: {'weather':{'status':'unavailable'}})
     path='/api/v1/farm-tools/plots/'+session['plot_id']+'/soil'
     assert client.get(path).status_code==200
-    other=client.post('/api/v1/auth/demo',json={}).json()
+    other=client.post('/api/v1/test/farm',json={}).json()
     assert client.get(path,headers={'Authorization':'Bearer '+other['token']}).status_code==404
 
 

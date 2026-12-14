@@ -2,7 +2,7 @@ import {test, expect, type APIRequestContext, type Page} from '@playwright/test'
 const API=(process.env.E2E_API_URL||process.env.AGROSPHERE_API_URL||'http://127.0.0.1:8300/api/v1').replace(/\/$/,'');
 test.use({baseURL:process.env.E2E_BASE_URL||process.env.PLAYWRIGHT_BASE_URL||'http://127.0.0.1:3300'});
 async function isolatedFarm(request:APIRequestContext){
- const auth=await request.post(API+'/auth/demo',{data:{name:'Rescue E2E isolated farmer'}});
+ const auth=await request.post(API+'/test/farm',{data:{name:'Rescue E2E isolated farmer'}});
  expect(auth.ok(),await auth.text()).toBeTruthy();const {token}=await auth.json();const headers={Authorization:`Bearer ${token}`};
  const plots=await request.get(API+'/plots',{headers});expect(plots.ok()).toBeTruthy();
  return {token,headers,plot:(await plots.json())[0]};

@@ -94,7 +94,7 @@ test('farmer uses bilingual cascading areas and opts in after the size popup',as
   await page.reload();
   await expect(page.getByText('5 acres · Large Farmer',{exact:true}).first()).toBeVisible();
   await page.goto('/en/settings');
-  await expect(page.getByText('Rain alerts for tomorrow')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Weather alerts',exact:true})).toBeVisible();
   await page.getByRole('link',{name:'Farmer Pro · Free'}).click();
   await page.getByText('Manage subscription',{exact:true}).click();
   await page.getByText('Review free trial').click();

@@ -2,9 +2,10 @@
 import csv,json,os
 from pathlib import Path
 import httpx
+from smoke_account import create_smoke_account
 root=Path(__file__).resolve().parents[1]
 client=httpx.Client(base_url=os.getenv('AGROSPHERE_API_URL','http://127.0.0.1:8000/api/v1'),timeout=60)
-session=client.post('/auth/demo',json={'name':'Disposable integration test'});session.raise_for_status();s=session.json();client.headers['Authorization']='Bearer '+s['token']
+s=create_smoke_account(client)
 try:
     card=client.get('/doctor/models/current').json();assert card['available']
     row=next(r for r in csv.DictReader((root/'data/plantvillage/manifest.csv').open()) if r['split']=='test')

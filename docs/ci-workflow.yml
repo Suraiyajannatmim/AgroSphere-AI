@@ -20,7 +20,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - run: |
-          (cd apps/api && uvicorn app.main:app --host 127.0.0.1 --port 8000) &
+          export E2E_BASE_URL=http://127.0.0.1:3000
+          export E2E_API_URL=http://127.0.0.1:8000/api/v1
+          (cd apps/api && uvicorn tests.browser_api:app --host 127.0.0.1 --port 8000) &
           (cd apps/web && npm run start) &
           for i in $(seq 1 30); do curl -fs http://127.0.0.1:3000/en && break || sleep 1; done
           cd apps/web && PLAYWRIGHT_CHANNEL=chromium npm run test:e2e

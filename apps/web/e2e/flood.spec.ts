@@ -3,7 +3,7 @@ import {expect, test} from '@playwright/test';
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8333/api/v1';
 
 test('a farm without a plot shows setup and makes no weather request', async ({page, request}) => {
-  const {token} = await (await request.post(api+'/auth/demo', {data:{name:'Weather grower'}})).json();
+  const {token} = await (await request.post(api+'/test/farm', {data:{name:'Weather grower'}})).json();
   const headers = {Authorization:'Bearer '+token};
   try {
     const [farm] = await (await request.get(api+'/farms',{headers})).json();
@@ -20,7 +20,7 @@ test('a farm without a plot shows setup and makes no weather request', async ({p
 });
 
 test('a new plot opens its weather with recent rain, retry and the correct saved location', async ({page, request}) => {
-  const session = await (await request.post(api+'/auth/demo',{data:{}})).json();
+  const session = await (await request.post(api+'/test/farm',{data:{}})).json();
   const headers = {Authorization:'Bearer '+session.token};
   try {
     const located = await (await request.post(api+'/farms',{headers,data:{
@@ -80,9 +80,14 @@ test('a new plot opens its weather with recent rain, retry and the correct saved
     await expect(weather.getByText('Next 72 hours',{exact:true})).toBeVisible();
     await expect(weather.locator('.chart')).toBeVisible();
     await expect(weather.getByText('Rain readiness threshold for this plot is 75 mm in the selected window.')).toBeVisible();
+    await page.route('**/weather/plots/*/district?*', route => {
+      requests.push(new URL(route.request().url()));
+      return route.fulfill({json:{scope:'district', hourly:[], total_mm:12,
+        meta:{source_name:'QA district sample', is_simulated:true, freshness:'fresh'}}});
+    });
     await page.getByLabel('Select plot',{exact:true}).selectOption(session.plot_id);
     await expect(weather.getByText('Sample weather',{exact:true})).toBeVisible();
     await expect(weather.getByText('Sylhet location · New tomato plot')).toHaveCount(0);
-    expect(requests.some(url => url.pathname.includes(session.plot_id) && url.searchParams.get('mode') === 'DEMO')).toBeTruthy();
+    expect(requests.some(url => url.pathname.endsWith('/' + session.plot_id + '/district'))).toBeTruthy();
   } finally { await request.delete(api+'/me',{headers}); }
 });

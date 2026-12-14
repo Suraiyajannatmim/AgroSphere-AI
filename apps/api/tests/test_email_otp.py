@@ -179,7 +179,7 @@ def test_password_signup_and_login_remain_available_without_delivery(client, mai
 def test_unconfigured_email_and_disabled_sms_cannot_send(client, mail, monkeypatch):
     monkeypatch.delenv('SMTP_PASSWORD')
     options = client.get('/api/v1/auth/options').json()
-    assert options['signup'] and options['password_login'] and options['demo'] and not options['otp']
+    assert options['signup'] and options['password_login'] and not options['demo'] and not options['otp']
     for contact in ['farmer@example.test', '+8801712345678']:
         response = client.post('/api/v1/auth/otp/start', json={'contact': contact, 'purpose': 'signup'})
         assert response.status_code == 503

@@ -31,8 +31,8 @@ export function RainSettings({locale}:{locale:'en'|'bn'}){
     finally{setSaving(undefined);setBusy(false)}
   }
   return <section className="panel ag-rain">
-    <h2>{t('Rain alerts for tomorrow','আগামীকালের বৃষ্টির সতর্কতা')}</h2>
-    <p>{t('Daily forecast from Open-Meteo for saved weather pins, using Bangladesh dates.','বাংলাদেশের তারিখ অনুযায়ী সংরক্ষিত পিনের জন্য Open-Meteo থেকে দৈনিক পূর্বাভাস।')}</p>
+    <h2>{t('Weather alerts','আবহাওয়ার সতর্কতা')}</h2>
+    <p>{t('Near-term heavy rain, strong wind and heat alerts plus tomorrow’s rain forecast for saved weather pins. In-app updates while the server is running; not official emergency warnings.','সংরক্ষিত পিনের জন্য ভারী বৃষ্টি, প্রবল বাতাস, তাপমাত্রা ও আগামীকালের বৃষ্টির পূর্বাভাস। সার্ভার চালু থাকলে অ্যাপে বার্তা আসে; এটি সরকারি জরুরি সতর্কতা নয়।')}</p>
     {(!data.farms||data.missing.length>0)&&<p>{t('Choose a weather pin and allow location use','আবহাওয়ার পিন বেছে নিয়ে ব্যবহারের অনুমতি দিন')}
       {' · '}{data.missing.join(', ')} <Link className="text-link" href={'/'+locale+'/farms'}>{t('Manage farms','খামার পরিচালনা')}</Link></p>}
     <label className="checkbox-label"><input type="checkbox" checked={data.enabled} disabled={busy}

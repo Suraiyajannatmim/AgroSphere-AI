@@ -8,7 +8,7 @@ def test_existing_signup_photo_remains_private_across_sessions(client, monkeypat
     key = Fernet.generate_key()
     monkeypatch.setenv('SIGNUP_DATA_KEY', key.decode())
     cipher = Fernet(key)
-    owner_token = client.post('/api/v1/auth/demo', json={'name': 'Photo owner'}).json()['token']
+    owner_token = client.post('/api/v1/test/farm', json={'name': 'Photo owner'}).json()['token']
     owner_headers = {'Authorization': 'Bearer ' + owner_token}
     owner = client.get('/api/v1/me', headers=owner_headers).json()
     assert owner['has_signup_photo'] is False
@@ -32,7 +32,7 @@ def test_existing_signup_photo_remains_private_across_sessions(client, monkeypat
     assert 'no-store' in retrieved.headers['Cache-Control']
     assert retrieved.headers['X-Content-Type-Options'] == 'nosniff'
 
-    other_token = client.post('/api/v1/auth/demo', json={'name': 'Another grower'}).json()['token']
+    other_token = client.post('/api/v1/test/farm', json={'name': 'Another grower'}).json()['token']
     other_headers = {'Authorization': 'Bearer ' + other_token}
     assert client.get(path, headers=other_headers, params={'user_id': owner['id']}).status_code == 404
     assert client.get(path).status_code == 401

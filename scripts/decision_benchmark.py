@@ -40,7 +40,7 @@ def run():
           patch.object(chat, 'groq_json', side_effect=AssertionError("unexpected provider request")),
           patch.object(chat, 'collect_sources', side_effect=AssertionError("unexpected retrieval"))):
         for trial in range(4):
-            demo = client.post('/api/v1/auth/demo', json={}).raise_for_status().json()
+            demo = client.post('/api/v1/test/farm', json={}).raise_for_status().json()
             client.headers['Authorization'] = 'Bearer ' + demo['token']
             plot = demo['plot_id']
             client.get(f'/api/v1/weather/plots/{plot}/forecast?mode=DEMO').raise_for_status()

@@ -3,7 +3,7 @@ import {expect,test} from '@playwright/test';
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8333/api/v1';
 
 test('a farmer saves a private boundary and enables satellite monitoring',async ({page,request}) => {
-  const demo = await request.post(api+'/auth/demo',{data:{name:'Field Watch browser QA'}});
+  const demo = await request.post(api+'/test/farm',{data:{name:'Field Watch browser QA'}});
   expect(demo.ok()).toBeTruthy();
   const {token,plot_id:plotId} = await demo.json();
   const headers = {Authorization:'Bearer '+token};

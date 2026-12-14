@@ -29,7 +29,5 @@ services:
         value: cloud_demo
       - key: ENABLE_HOSTED_ACCOUNTS
         value: '1'
-      - key: ENABLE_DEMO_LOGIN
-        value: '1'
       - key: ENABLE_INLINE_MARKET_WORKER
         value: '1'

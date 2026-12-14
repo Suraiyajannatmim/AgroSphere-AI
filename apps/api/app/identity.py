@@ -26,7 +26,9 @@ def optional_user(db: Session = Depends(get_db), authorization: str | None = Hea
     except (ValueError, TypeError):
         valid = False
     user = db.get(User, token.user_id) if valid else None
-    if not user or not user.is_active:
+    # Retired demo sessions have no contact. Registered test addresses can
+    # also have is_demo set for market data filtering and must still work.
+    if not user or not user.is_active or (user.is_demo and not user.email and not user.phone):
         raise HTTPException(401, 'Session expired', headers={'WWW-Authenticate': 'Bearer'})
     return user
 

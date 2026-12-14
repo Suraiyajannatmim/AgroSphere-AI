@@ -3,7 +3,7 @@ import {expect,test} from '@playwright/test';
 const api=process.env.AGROSPHERE_API_URL||'http://127.0.0.1:8000/api/v1';
 
 test('a potato plot without wholesale records can estimate using an entered price',async({page,request})=>{
-  const demo=await request.post(api+'/auth/demo',{data:{name:'Market test grower'}});
+  const demo=await request.post(api+'/test/farm',{data:{name:'Market test grower'}});
   expect(demo.ok()).toBeTruthy();
   const {token}=await demo.json();
   const headers={Authorization:'Bearer '+token};

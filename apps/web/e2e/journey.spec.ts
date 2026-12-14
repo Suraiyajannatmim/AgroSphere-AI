@@ -1,6 +1,10 @@
+import {openTestFarm, useSampleRain} from './farm-fixture';
 import {test,expect} from '@playwright/test';
 test('farmer completes the connected software-first journey',async({page,request})=>{
- await page.goto('/en');await page.getByRole('button',{name:'Explore a demo farm'}).click();await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
+ await page.goto('/en');
+ await useSampleRain(page);
+ await openTestFarm(page);
+ await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
  await expect(page.locator('.farm-rail')).toHaveCSS('background-color','rgb(21, 36, 55)');
  await expect(page.locator('.field-photo')).toHaveCSS('background-image',/bangladesh-fieldscape\.webp/);
  await expect(page.getByRole('region',{name:'Weather for your plot'})).toBeVisible();
@@ -25,10 +29,11 @@ test('farmer completes the connected software-first journey',async({page,request
  await page.getByRole('link',{name:'Home',exact:true}).click();
  const weather=page.getByRole('region',{name:'Weather for your plot'});
  await expect(weather.getByText('Sample weather',{exact:true})).toBeVisible();
- await weather.getByText('Hourly rain and preparedness',{exact:true}).click();
+ await weather.getByText('Hourly rain forecast',{exact:true}).click();
  await weather.getByRole('button',{name:'72 hours'}).click();
  await expect(weather.getByText('Next 72 hours',{exact:true})).toBeVisible();
  await page.getByRole('link',{name:'Prices',exact:true}).click();
+ await page.getByLabel('Harvested quantity (kg)').fill('400');
  await page.getByLabel('Transport (BDT)').fill('500');
  await page.getByLabel('Handling (BDT)').fill('100');
  await page.getByLabel('Fees / storage (BDT)').fill('0');
@@ -41,12 +46,16 @@ test('farmer completes the connected software-first journey',async({page,request
  await page.getByRole('link',{name:'Actions',exact:true}).click();await expect(page.getByText('Review your net selling comparison')).toBeVisible();
  await page.getByRole('link',{name:'Future devices',exact:false}).click();await page.getByRole('button',{name:'Register virtual device'}).click();await page.getByRole('button',{name:'Send simulated reading'}).click();await expect(page.getByText('SIMULATED_DATA',{exact:true})).toBeVisible();
  await page.getByRole('link',{name:'Home',exact:true}).click();
- await page.getByRole('link',{name:'View sources',exact:true}).click();await expect(page.getByRole('heading',{name:'Data and models',exact:true})).toBeVisible();expect(token).toBeTruthy();
+ await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
+ await expect(page.locator('.field-demo')).toHaveCount(0);
+ await page.goto('/en/transparency');
+ await expect(page.getByRole('heading',{name:'Data and models',exact:true})).toBeVisible();
+ expect(token).toBeTruthy();
 });
 test('Bangla phone navigation exposes primary tasks and farm records',async({page})=>{
  await page.setViewportSize({width:360,height:800});
  await page.goto('/');
- await page.getByRole('button',{name:'ডেমো খামার দেখুন'}).click();
+ await openTestFarm(page);
  await expect(page.getByRole('heading',{name:'আমার খামার',exact:true})).toBeVisible();
  const more=page.getByRole('button',{name:'আরও',exact:true});
  await more.click();

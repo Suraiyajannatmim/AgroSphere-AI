@@ -152,7 +152,7 @@ def test_follow_up_failure_keeps_the_first_file_and_assessment(client, session, 
     first = saved(client, session)
     case = f"{CASES}/{first['id']}"
     before = set(main.storage.iterdir())
-    outsider = client.post('/api/v1/auth/demo', json={}).json()
+    outsider = client.post('/api/v1/test/farm', json={}).json()
     headers = {'Authorization': 'Bearer ' + outsider['token']}
     assert client.post(case + '/follow-up', files={'image': ('wrong.gif', b'bad')}, headers=headers).status_code == 404
     assert client.get(case + '/image?view=follow_up', headers=headers).status_code == 404

@@ -1,3 +1,4 @@
+import {openTestFarm} from './farm-fixture';
 import {test, expect} from '@playwright/test';
 
 const accountOptions = {
@@ -100,7 +101,7 @@ test('the shared sign-in field recognizes a Bangladesh phone number typed in Ban
   await expect(page.locator('.account-form').getByRole('alert')).toContainText('The contact or password is incorrect.');
 });
 
-test('disabled signup keeps sign-in and the demo available', async ({page}) => {
+test('disabled signup keeps sign-in without offering guest access', async ({page}) => {
   await page.route('**/api/v1/auth/options', route => route.fulfill({json: {
     ...accountOptions, signup: false,
   }}));
@@ -108,7 +109,7 @@ test('disabled signup keeps sign-in and the demo available', async ({page}) => {
   await page.getByRole('button', {name: 'Sign up', exact: true}).click();
   await expect(page.getByRole('status')).toContainText('Signup is unavailable');
   await expect(page.getByLabel('Full name')).toHaveCount(0);
-  await expect(page.getByRole('button', {name: 'Explore a demo farm'})).toBeEnabled();
+  await expect(page.getByRole('button', {name: 'Explore a demo farm'})).toHaveCount(0);
   await page.getByRole('button', {name: 'Sign in', exact: true}).click();
   await expect(page.getByLabel('Password', {exact: true})).toBeVisible();
 });
@@ -117,10 +118,22 @@ for (const {locale, viewport, demo, signOut, signUp} of [
   {locale:'en', viewport:{width:1440,height:768}, demo:'Explore a demo farm', signOut:'Sign out', signUp:'Sign up'},
   {locale:'bn', viewport:{width:360,height:780}, demo:'ডেমো খামার দেখুন', signOut:'বের হন', signUp:'অ্যাকাউন্ট খুলুন'},
 ]) {
+  test(`anonymous dashboard access requires sign-in even with legacy options (${locale})`, async ({page}) => {
+    await page.setViewportSize(viewport);
+    await page.route('**/api/v1/auth/options', route => route.fulfill({json: accountOptions}));
+    await page.goto(`/${locale}/dashboard`);
+    await expect(page.locator('.account-form input[type=password]')).toBeVisible();
+    await expect(page.getByRole('button', {name: demo})).toHaveCount(0);
+    await expect(page.locator('.farm-top')).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('agrosphere-token'))).toBeNull();
+  });
+
   test(`dashboard sign-out is visible and returns to account access (${locale})`, async ({page}) => {
     await page.setViewportSize(viewport);
     await page.goto(`/${locale}`);
-    await page.getByRole('button', {name:demo, exact:true}).click();
+    await expect(page.getByRole('button', {name:signUp, exact:true})).toBeVisible();
+    await expect(page.getByRole('button', {name:demo, exact:true})).toHaveCount(0);
+    await openTestFarm(page);
     await expect(page).toHaveURL(new RegExp(`/${locale}/dashboard$`));
     const button = page.locator('.farm-top').getByRole('button', {name:signOut, exact:true});
     await expect(button).toBeInViewport({ratio:1, timeout:8000});

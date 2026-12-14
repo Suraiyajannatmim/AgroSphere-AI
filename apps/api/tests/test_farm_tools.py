@@ -27,7 +27,7 @@ def test_calendar_reminders_and_private_ledger(client, session):
     assert client.get(base + '?break_even_kg=3').json()['summary'] == {
         'expenses_bdt': '20.15', 'receipts_bdt': '30.1', 'margin_bdt': '9.95', 'break_even_bdt_per_kg': '6.72',
     }
-    second = client.post('/api/v1/auth/demo', json={}).json()
+    second = client.post('/api/v1/test/farm', json={}).json()
     other = {'Authorization': 'Bearer ' + second['token']}
     assert client.get(base, headers=other).status_code == 404
     target = '/api/v1/farm-tools/records/farm_reminder/' + reminder.json()['id']
@@ -66,7 +66,7 @@ def test_ledger_uses_entry_dates_even_when_older_receipt_is_entered_last(client,
 
 
 def test_community_suppresses_small_counts_and_withdrawal(client, session):
-    accounts = [session, *(client.post('/api/v1/auth/demo', json={}).json() for _ in range(2))]
+    accounts = [session, *(client.post('/api/v1/test/farm', json={}).json() for _ in range(2))]
     reports = []
     for account in accounts:
         with Session() as db:
@@ -129,7 +129,7 @@ def test_community_picker_only_returns_screenings_the_share_endpoint_accepts(cli
     assert client.get(base + '/candidates').json() == []
     assert client.delete('/api/v1/farm-tools/community/' + case_ids[0]).is_success
     assert client.get(base + '/candidates').json()[0]['id'] == case_ids[0]
-    other = client.post('/api/v1/auth/demo', json={}).json()
+    other = client.post('/api/v1/test/farm', json={}).json()
     assert client.get(base + '/candidates', headers={'Authorization': 'Bearer ' + other['token']}).status_code == 404
 
 

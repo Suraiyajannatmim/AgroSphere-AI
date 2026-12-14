@@ -78,7 +78,7 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  const onLoadMore=()=>{if(!caseQuery.isFetching)void caseQuery.fetchNextPage()};
  const {data:actions=[]}=useQuery({queryKey:['actions',plot?.id],queryFn:()=>request<Action[]>('/actions'+(plot?'?plot_id='+plot.id:'')),enabled:session});
  const {data:model}=useQuery({queryKey:['model',plot?.crop],queryFn:()=>request<Model>('/doctor/models/current?crop='+encodeURIComponent(plot?.crop||'tomato')),enabled:session&&active==='transparency'});
- const {data:notifList=[]}=useQuery<NotificationItem[]>({queryKey:['notifs-h'],queryFn:()=>request<NotificationItem[]>('/notifications?limit=20'),enabled:session,staleTime:60000});
+ const {data:notifList=[]}=useQuery<NotificationItem[]>({queryKey:['notifs-h'],queryFn:()=>request<NotificationItem[]>('/notifications?limit=20'),enabled:session,staleTime:15000,refetchInterval:30000});
  const unreadCount=(notifList as NotificationItem[]).filter(n=>!n.read).length;
  async function perform(fn:()=>Promise<unknown>,message='Saved'){setBusy(true);setError('');try{await fn();setNotice(message);await qc.invalidateQueries()}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  const link=(path:string)=>`/${locale}/${path}`;
@@ -233,7 +233,7 @@ function HistoryView({cases,locale,perform,farmer}:{farmer:boolean;cases:Case[];
  const history=useQuery({queryKey:['history'],queryFn:()=>request<{id:string;event:string;created_at:string}[]>('/history')});
  const notifications=useQuery({queryKey:['notifications'],queryFn:()=>request<(NotificationItem & {
   title_bn?:string; delivery?:string; farm_id?:string; field_watch_plot?:string; field_watch_observation?:string; field_watch_report?:string;
- })[]>('/notifications')});
+ })[]>('/notifications'),refetchInterval:30000});
  return <>
   {farmer&&<RainSettings locale={locale}/>}
   <Panel><h2>{t('Screening history','আগের ফসল পরীক্ষা')}</h2><CaseList cases={cases} locale={locale}/></Panel>

@@ -41,11 +41,6 @@ def normalize_national_id(value: SecretStr) -> SecretStr:
     return SecretStr(digits)
 
 
-def demo_login_enabled() -> bool:
-    default = '1' if public_demo_enabled() or not os.getenv('HOSTING_TIER') else '0'
-    return os.getenv('ENABLE_DEMO_LOGIN', default) == '1'
-
-
 class Contact(BaseModel):
     model_config = ConfigDict(extra='forbid')
     contact: str = Field(min_length=3, max_length=254)
@@ -325,7 +320,7 @@ def auth_options(request: Request, response: Response):
     password_login = not public_demo_enabled() or hosted_password_accounts_enabled()
     channels = available_channels(request) if password_login else {'email': False, 'sms': False}
     otp = any(channels.values())
-    return {'demo': demo_login_enabled(), 'otp': otp, 'signup': password_login and signup_key_available(),
+    return {'demo': False, 'otp': otp, 'signup': password_login and signup_key_available(),
             'password_login': password_login, 'channels': channels,
             'demo_email_inbox': local_inbox_ready(request),
             'default_channel': 'email' if channels['email'] and (email_provider() != 'twilio' or not channels['sms']) else 'phone'}

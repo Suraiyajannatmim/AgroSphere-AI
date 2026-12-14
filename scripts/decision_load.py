@@ -18,7 +18,7 @@ from app import farmer_chat
 
 
 def run(client, size):
-    farms = [client.post('/api/v1/auth/demo',json={}).raise_for_status().json() for _ in range(size)]
+    farms = [client.post('/api/v1/test/farm',json={}).raise_for_status().json() for _ in range(size)]
     barrier = Barrier(size, timeout=30)
     def check(index):
         auth = farms[index]

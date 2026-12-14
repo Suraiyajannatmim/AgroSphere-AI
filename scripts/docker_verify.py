@@ -7,13 +7,12 @@ import csv,json,os,secrets,subprocess,time
 from datetime import datetime,timezone
 from pathlib import Path
 import httpx
+from smoke_account import create_smoke_account
 
 root=Path(__file__).resolve().parents[1]
 base=os.getenv('AGROSPHERE_API_URL','http://127.0.0.1:8100/api/v1')
 client=httpx.Client(base_url=base,timeout=60)
-session=client.post('/auth/demo',json={'name':'Disposable Docker verification'})
-session.raise_for_status();s=session.json()
-client.headers['Authorization']='Bearer '+s['token']
+s=create_smoke_account(client)
 result={'verified_at':datetime.now(timezone.utc).isoformat(),'api_url':base}
 try:
     model=client.get('/doctor/models/current');model.raise_for_status()
@@ -28,6 +27,11 @@ try:
     print('Verified real image inference inside Docker.',flush=True)
     rain=client.get(f"/flood/plots/{s['plot_id']}/outlook");rain.raise_for_status()
     assert rain.json()['meta']['is_simulated'] and rain.json()['is_flood_probability'] is False
+    csv_data = ('market,commodity,price,unit,price_type,grade,observed_at\n'
+                'Synthetic test,tomato,42,BDT/kg,wholesale,A,2026-01-01\n')
+    client.post('/market/imports', files={'file': ('prices.csv', csv_data)}, data={
+        'source_name': 'Synthetic test', 'source_url': 'https://example.org/test', 'permission_confirmed': 'true',
+    }).raise_for_status()
     price=client.get('/market/prices').json()[0]
     compared=client.post('/market/compare',json={'price_id':price['id'],'harvested_kg':'400','loss_fraction':'0','transport_bdt':'500','handling_bdt':'100','fees_bdt':'0'})
     compared.raise_for_status();assert compared.json()['net_bdt'] in ('16200.00','17800.00')

@@ -59,7 +59,7 @@ def test_scope_and_cost_math(client,session):
     result = send(client,QUESTION,plot_id=session['plot_id']).json()['messages'][-1]
     assert 'unconfirmed' in result['text'] and '14.00%' in result['text'] and '৳200.00' in result['text']
     assert (threshold - Decimal('0.01')) * 90 - 400 < now <= threshold * 90 - 400
-    other = client.post('/api/v1/auth/demo',json={}).json()
+    other = client.post('/api/v1/test/farm',json={}).json()
     assert send(client, QUESTION, plot_id=other['plot_id']).status_code == 404
     client.headers['Authorization'] = 'Bearer ' + other['token']
     assert '৳' not in send(client,QUESTION,plot_id=other['plot_id']).json()['messages'][-1]['text']

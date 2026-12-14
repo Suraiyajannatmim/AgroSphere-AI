@@ -40,7 +40,7 @@ def test_hosted_accounts_require_opt_in_and_support_both_signup_paths(client, mo
 
     monkeypatch.setenv('SIGNUP_DATA_KEY', Fernet.generate_key().decode())
     options = client.get('/api/v1/auth/options').json()
-    assert options['demo'] and options['signup'] and options['otp'] and options['password_login']
+    assert not options['demo'] and options['signup'] and options['otp'] and options['password_login']
     contact = 'hosted-test@example.test'
     password = 'synthetic test password'
     profile = {
@@ -93,8 +93,8 @@ def test_hosted_accounts_require_opt_in_and_support_both_signup_paths(client, mo
 
 def test_owner_can_update_details_and_manage_optional_profile_photo(client, monkeypatch):
     monkeypatch.setenv('SIGNUP_DATA_KEY', Fernet.generate_key().decode())
-    first = client.post('/api/v1/auth/demo', json={'name': 'Original Grower'}).json()
-    second = client.post('/api/v1/auth/demo', json={'name': 'Other Grower'}).json()
+    first = client.post('/api/v1/test/farm', json={'name': 'Original Grower'}).json()
+    second = client.post('/api/v1/test/farm', json={'name': 'Other Grower'}).json()
     headers = {'Authorization': 'Bearer ' + first['token']}
     other_headers = {'Authorization': 'Bearer ' + second['token']}
     assert client.get('/api/v1/me/profile').status_code == 401

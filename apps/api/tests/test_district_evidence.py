@@ -121,7 +121,7 @@ def test_moderation_dates_only_newly_disclosed_terms(client, actors, monkeypatch
 
 
 def test_signup_provenance_is_server_owned(client):
-    demo = client.post(API+'/auth/demo', json={'name':'A non-demo sounding name'}).json()
+    demo = client.post(API+'/test/farm', json={'name':'A non-demo sounding name'}).json()
     _, fixture = account(client, 'farmer', 'fixture')
     body = {'name':'Public farmer','email':'farmer@agro-growers.bd','password':'a long enough password','role':'farmer'}
     manual = client.post(API+'/auth/register', json=body).json()['user']
@@ -159,7 +159,7 @@ def test_public_summary_follows_real_marketplace_flow(client):
     seller = signup('local-farmer', 'farmer')
     buyer = signup('local-buyer', 'customer')
     receiver = address(client, buyer)
-    demo = client.post(API+'/auth/demo', json={}).json()
+    demo = client.post(API+'/test/farm', json={}).json()
     demo_session = {'Authorization':'Bearer '+demo['token']}
     fixture_product = product(client, demo_session, commodity='potato', price_bdt='999')
     status(place(fixture_product, buyer, receiver, 'demo-seller'), demo_session, 'confirmed')

@@ -3,7 +3,7 @@ import {expect, test, type Page, type APIRequestContext} from '@playwright/test'
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8333/api/v1';
 
 async function demo(page:Page, request:APIRequestContext) {
-  const result = await request.post(api + '/auth/demo', {data:{}});
+  const result = await request.post(api + '/test/farm', {data:{}});
   expect(result.ok()).toBeTruthy();
   const {token} = await result.json();
   await page.addInitScript(value=>localStorage.setItem('agrosphere-token',value),token);
@@ -117,7 +117,7 @@ test('Bangla dictation fills an editable draft and does not send it', async({pag
 });
 
 test('Community map refreshes eligible screenings after sharing and withdrawal',async({page,request})=>{
-  const result=await request.post(api+'/auth/demo',{data:{}});
+  const result=await request.post(api+'/test/farm',{data:{}});
   expect(result.ok()).toBeTruthy();
   const {token,plot_id:plotId}=await result.json();
   const base=api+'/farm-tools/plots/'+plotId;
@@ -160,7 +160,7 @@ test('Community map refreshes eligible screenings after sharing and withdrawal',
 
 test('district results are visible and ask Farmer Chat without sending the current plot',async({page,request})=>{
   await page.setViewportSize({width:375,height:800});
-  const response=await request.post(api+'/auth/demo',{data:{}});
+  const response=await request.post(api+'/test/farm',{data:{}});
   expect(response.ok()).toBeTruthy();
   const {token}=await response.json();
   await page.addInitScript(value=>localStorage.setItem('agrosphere-token',value),token);

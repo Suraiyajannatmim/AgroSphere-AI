@@ -49,7 +49,7 @@ def test_case_reminder_uses_original_plot_and_is_removed_with_the_case(client, s
     case_id = saved_case(client, session)
     path = f'/api/v1/doctor/cases/{case_id}'
     farm_tools = f"/api/v1/farm-tools/plots/{session['plot_id']}"
-    other = client.post('/api/v1/auth/demo', json={}).json()
+    other = client.post('/api/v1/test/farm', json={}).json()
     stranger = {'Authorization': 'Bearer ' + other['token']}
     today = datetime.now(timezone(timedelta(hours=6))).date()
     first = {'due_on': (today + timedelta(days=1)).isoformat(), 'locale': 'en'}

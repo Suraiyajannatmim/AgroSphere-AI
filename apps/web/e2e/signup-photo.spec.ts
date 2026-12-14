@@ -51,7 +51,7 @@ test('a signed-in grower sees their private profile photo on desktop and phone',
 
 test('the profile editor saves details, adds and replaces a photo, then removes it', async ({page, request}) => {
   const api = process.env.E2E_API_URL || 'http://127.0.0.1:8333/api/v1';
-  const demo = await request.post(api + '/auth/demo', {data: {name: 'Profile QA'}});
+  const demo = await request.post(api + '/test/farm', {data: {name: 'Profile QA'}});
   expect(demo.ok()).toBeTruthy();
   const {token} = await demo.json();
   const headers = {Authorization: 'Bearer ' + token};

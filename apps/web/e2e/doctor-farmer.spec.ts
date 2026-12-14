@@ -24,7 +24,7 @@ async function stubVision(page: Page) {
 }
 
 test('reported answers, Bangla referral and follow-up survive an unsuccessful preview retry', async ({page,request}) => {
-  const session = await (await request.post(api+'/auth/demo',{data:{}})).json();
+  const session = await (await request.post(api+'/test/farm',{data:{}})).json();
   await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
   await stubVision(page);
   // A preview without a plot is the supported path for automatic crop detection without saving.
@@ -78,7 +78,7 @@ test('reported answers, Bangla referral and follow-up survive an unsuccessful pr
 });
 
 test('a second photo updates a reopened saved case at its original URL', async ({page,request}) => {
-  const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+  const session=await (await request.post(api+'/test/farm',{data:{}})).json();
   await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
   await stubVision(page);
   const id='saved-photo-case';

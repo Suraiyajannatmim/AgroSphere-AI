@@ -51,7 +51,7 @@ def test_crop_screening_without_a_plot_is_private_and_unsaved(client, session):
 def test_mismatch_and_ownership_before_decode(client, session):
     rice=new_plot(client,'rice')
     assert send(client,rice['id'],b'bad','potato').status_code==422
-    other=client.post('/api/v1/auth/demo',json={}).json()
+    other=client.post('/api/v1/test/farm',json={}).json()
     client.headers['Authorization']='Bearer '+other['token']
     assert send(client,rice['id'],b'bad','rice').status_code==404
 

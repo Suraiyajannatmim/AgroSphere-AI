@@ -3,7 +3,7 @@ import {expect, test} from '@playwright/test';
 const api = process.env.E2E_API_URL || 'http://127.0.0.1:8333/api/v1';
 
 test('the farm truck plays once and the mobile dashboard respects reduced motion', async({page, request})=>{
-  const session = await request.post(api+'/auth/demo', {data:{}});
+  const session = await request.post(api+'/test/farm', {data:{}});
   expect(session.ok()).toBeTruthy();
   const {token} = await session.json();
   try {

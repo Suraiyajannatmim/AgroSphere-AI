@@ -19,7 +19,7 @@ def client():
 
 @pytest.fixture
 def session(client):
-    result = client.post('/api/v1/auth/demo', json={}).json()
+    result = client.post('/api/v1/test/farm', json={}).json()
     client.headers['Authorization'] = 'Bearer ' + result['token']
     return result
 

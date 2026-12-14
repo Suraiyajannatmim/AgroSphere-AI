@@ -136,7 +136,7 @@ def test_bounded_finite_and_unambiguous_inputs(client, session, patch):
 
 def test_requires_session_owned_plot_and_owned_prices(client, session):
     assert client.post(API, json=request_body(session), headers={'Authorization': ''}).status_code == 401
-    foreign = client.post('/api/v1/auth/demo', json={}).json()
+    foreign = client.post('/api/v1/test/farm', json={}).json()
     body = request_body(session)
     body['plot_id'] = foreign['plot_id']
     assert client.post(API, json=body).status_code == 404
@@ -205,7 +205,7 @@ def test_saved_weather_and_uncertain_case_have_visible_limits_no_live_fetch(clie
 
 
 def test_missing_weather_is_unknown_and_foreign_case_never_attached(client, session):
-    foreign = client.post('/api/v1/auth/demo', json={}).json()
+    foreign = client.post('/api/v1/test/farm', json={}).json()
     record(foreign, 'case', {'classification': {'top_label': 'unknown'}})
     plan = save(client, session)
     assert plan['evidence'] == {'weather': None, 'case': None}

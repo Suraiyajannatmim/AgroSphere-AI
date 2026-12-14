@@ -41,17 +41,6 @@ class ProvenanceMeta(BaseModel):
     permission_confirmed: bool | None = None
 
 
-class DemoLogin(BaseModel):
-    model_config = ConfigDict(extra='forbid')
-    name: str = Field(default='Demo farmer', min_length=1, max_length=80)
-
-
-class DemoSessionResponse(BaseModel):
-    token: str
-    user_id: str
-    plot_id: str
-
-
 class HealthResponse(BaseModel):
     status: str
     version: str

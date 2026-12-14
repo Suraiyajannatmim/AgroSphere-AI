@@ -27,7 +27,7 @@ async function uploadCropPhoto(page:Page) {
 }
 
 test('new farmer recovers the farm list, creates a farm and saves a potato plot in AgroDoctor',async({page,request})=>{
- const reg=await request.post(api+'/auth/demo',{data:{name:'Farm selector test'}});
+ const reg=await request.post(api+'/test/farm',{data:{name:'Farm selector test'}});
  expect(reg.ok()).toBeTruthy();
  const {token}=await reg.json();
  const headers={Authorization:'Bearer '+token};
@@ -61,7 +61,7 @@ test('new farmer recovers the farm list, creates a farm and saves a potato plot 
  expect(saved).toEqual(expect.arrayContaining([expect.objectContaining({name:'FF',crop:'potato'})]));
 });
 test('switching plots discards the previous upload and ignores its late response',async({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
  await page.goto('/en/agrodoctor');
@@ -97,7 +97,7 @@ test('switching plots discards the previous upload and ignores its late response
 });
 
 test('a detected potato leaf can be previewed without a plot',async({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  const headers={Authorization:'Bearer '+session.token};
  const [farm]=await (await request.get(api+'/farms',{headers})).json();
  expect((await request.delete(api+'/farms/'+farm.id,{headers})).ok()).toBeTruthy();
@@ -116,7 +116,7 @@ test('a detected potato leaf can be previewed without a plot',async({page,reques
 });
 
 test('history loads older records and clears when plots change',async({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  const headers={Authorization:'Bearer '+session.token};
  const farm=(await (await request.get(api+'/farms',{headers})).json())[0];
  const second=await (await request.post(api+'/plots',{headers,data:{farm_id:farm.id,name:'Empty rice plot',crop:'rice',area_acres:'1'}})).json();
@@ -139,7 +139,7 @@ test('history loads older records and clears when plots change',async({page,requ
 });
 
 test('saved photo, newest notes and missing-photo detail stay usable',async({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  const headers={Authorization:'Bearer '+session.token};
  const upload=await request.post(api+'/doctor/cases',{headers,multipart:{plot_id:session.plot_id,screening_mode:'local_leaf',plant_part:'leaf',image:photo}});
  expect(upload.ok()).toBeTruthy();const saved=await upload.json();
@@ -156,7 +156,7 @@ test('saved photo, newest notes and missing-photo detail stay usable',async({pag
  await expect(page.getByRole('button',{name:'Export CSV'})).toBeEnabled();
 });
 test('unavailable crop model disables screening',async({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
  await page.route('**/doctor/capabilities',async route=>{
   const response=await route.fetch();const data=await response.json();
@@ -179,7 +179,7 @@ test('unavailable crop model disables screening',async({page,request})=>{
 });
 
 test('delayed plot creation respects a newer selected plot',async({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  const headers={Authorization:'Bearer '+session.token};
  const farms=await (await request.get(api+'/farms',{headers})).json();
  const second=await (await request.post(api+'/plots',{headers,data:{farm_id:farms[0].id,name:'Other rice plot',crop:'rice',area_acres:'1'}})).json();
@@ -206,7 +206,7 @@ test('delayed plot creation respects a newer selected plot',async({page,request}
 });
 
 test('photo controls wait for the initial owned plot',async({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
  let release:()=>void=()=>{};const gate=new Promise<void>(resolve=>{release=resolve});
  await page.route('**/api/v1/plots',async route=>{const response=await route.fetch();await gate;await route.fulfill({response})});
@@ -218,7 +218,7 @@ test('photo controls wait for the initial owned plot',async({page,request})=>{
 
 
 test('vision identifies produce with no crop dropdown and shows evidence on a mismatched plot', async ({page, request}) => {
- const session = await (await request.post(api+'/auth/demo', {data:{}})).json();
+ const session = await (await request.post(api+'/test/farm', {data:{}})).json();
  await page.addInitScript(token => localStorage.setItem('agrosphere-token', token), session.token);
  await page.route('**/doctor/capabilities', async route => {
   const capabilities = await (await route.fetch()).json();
@@ -249,7 +249,7 @@ test('vision identifies produce with no crop dropdown and shows evidence on a mi
 });
 
 test('cloud outage offers a local retry only after the farmer confirms a leaf', async ({page, request}) => {
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
  await page.route('**/doctor/capabilities', async route => {
   const data=await (await route.fetch()).json();
@@ -286,7 +286,7 @@ test('cloud outage offers a local retry only after the farmer confirms a leaf', 
 });
 
 test('explicit produce stays in vision mode and shows the image finding before general advice', async ({page,request})=>{
- const session=await (await request.post(api+'/auth/demo',{data:{}})).json();
+ const session=await (await request.post(api+'/test/farm',{data:{}})).json();
  await page.addInitScript(token=>localStorage.setItem('agrosphere-token',token),session.token);
  await page.route('**/doctor/capabilities',async route=>{
   const data=await (await route.fetch()).json();await route.fulfill({json:{...data,provider:'groq'}});

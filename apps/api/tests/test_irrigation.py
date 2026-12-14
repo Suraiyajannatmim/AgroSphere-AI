@@ -35,7 +35,7 @@ def test_owned_irrigation_volume_and_no_negative_water_requirement(client, sessi
     assert client.post(url, json={**body, 'efficiency_pct': 0}).status_code == 422
     transition = client.post(url, json={**body, 'stage': 'development', 'stage_progress_pct': 50}).json()
     assert transition['kc'] == 0.875
-    other = client.post('/api/v1/auth/demo', json={}).json()
+    other = client.post('/api/v1/test/farm', json={}).json()
     assert client.post(url, json=body, headers={'Authorization': 'Bearer ' + other['token']}).status_code == 404
 
 
@@ -142,7 +142,7 @@ def test_outlook_uses_plot_area_saved_stage_and_forecast_without_inputs(client, 
     reference_time = datetime.combine(today - timedelta(days=1), time(18, 5), tzinfo=timezone.utc)
     assert client.get(url).json()['recent_rain_mm'] is None  # The interval ending at midnight belongs to yesterday.
 
-    other = client.post('/api/v1/auth/demo', json={}).json()
+    other = client.post('/api/v1/test/farm', json={}).json()
     assert client.get(url, headers={'Authorization': 'Bearer ' + other['token']}).status_code == 404
     rain[3] = None
     assert client.get(url).status_code == 503

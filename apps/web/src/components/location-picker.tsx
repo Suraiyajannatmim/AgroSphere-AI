@@ -6,6 +6,7 @@ import {LoaderCircle,MapPin,Search,Check,Plus} from 'lucide-react';
 import {request} from '@/lib/api';
 import {BangladeshArea} from './bd-area';
 import type {Area} from '@/lib/bd-area';
+import {areaMapCenter} from '@/lib/area-map-center';
 import type {Farm} from '@/lib/types';
 
 const FarmMap=dynamic(()=>import('./farm-map'),{ssr:false,loading:()=> <div className="skeleton map"/>});
@@ -14,8 +15,9 @@ type Place=AreaSelection&{id:string;name:string};
 type SearchResult={results:Place[];source_name:string};
 type Perform=(fn:()=>Promise<unknown>,message?:string)=>Promise<void>;
 
-export function LocationPicker({value,onChange,locale='en'}:{value:AreaSelection|null;onChange:(area:AreaSelection|null)=>void;locale?:string}){
+export function LocationPicker({value,onChange,locale='en',area={}}:{value:AreaSelection|null;onChange:(area:AreaSelection|null)=>void;locale?:string;area?:Area}){
  const id=useId();const bn=locale==='bn';const t=(en:string,bnText:string)=>bn?bnText:en;
+ const center=areaMapCenter(area);
  const [query,setQuery]=useState('');const [result,setResult]=useState<SearchResult>();
  const [searching,setSearching]=useState(false);const [error,setError]=useState('');
  const [latitude,setLatitude]=useState(value?.latitude.toString()??'');
@@ -36,7 +38,8 @@ export function LocationPicker({value,onChange,locale='en'}:{value:AreaSelection
    {result.results.length?result.results.map(area=><button type="button" className="area-result" key={area.id} onClick={()=>{choose(area);setResult(undefined);setQuery(area.name)}}><MapPin size={16}/><span><strong>{area.label}</strong><small>{area.latitude.toFixed(5)}, {area.longitude.toFixed(5)}</small></span></button>):<p className="helper">{t('No places found. Try a nearby town or select a point on the map.','কোনো এলাকা পাওয়া যায়নি। কাছাকাছি শহর খুঁজুন অথবা মানচিত্রে স্থান নির্বাচন করুন।')}</p>}
    <small className="helper">{result.source_name}</small>
   </div>}
-  <FarmMap lat={value?.latitude??24.0023} lon={value?.longitude??90.4264} demo={!value} onSelect={point}/>
+  <FarmMap lat={value?.latitude??center.lat} lon={value?.longitude??center.lon} zoom={value?12:center.zoom} demo={!value} onSelect={point}/>
+  {!value&&<p className="helper" role="status">{t('Map preview:','মানচিত্রের প্রাকদর্শন:')} {bn?center.bn:center.en}. {area.union?t('Union/ward coordinates are not available; refine the point within the upazila.','ইউনিয়ন/ওয়ার্ডের স্থানাঙ্ক নেই; উপজেলার মধ্যে সঠিক স্থান বাছুন।'):t('Choose your actual farm point on the map; the preview is not saved.','মানচিত্রে খামারের সঠিক স্থান বাছুন; প্রাকদর্শন সংরক্ষিত হয় না।')}</p>}
   <p className="helper">{t('Search worldwide, click anywhere on the map, or drag the pin. A selected point is not a surveyed farm boundary.','নাম দিয়ে খুঁজুন, মানচিত্রে ক্লিক করুন অথবা পিন সরান। নির্বাচিত বিন্দু জমির জরিপকৃত সীমানা নয়।')}</p>
   <div className="form-grid area-coordinates"><label htmlFor={`${id}-lat`}>{t('Latitude','অক্ষাংশ')}<input id={`${id}-lat`} inputMode="decimal" type="number" min="-90" max="90" step="any" value={latitude} onChange={e=>setLatitude(e.target.value)}/></label><label htmlFor={`${id}-lon`}>{t('Longitude','দ্রাঘিমাংশ')}<input id={`${id}-lon`} inputMode="decimal" type="number" min="-180" max="180" step="any" value={longitude} onChange={e=>setLongitude(e.target.value)}/></label></div>
   <div className="row wrap"><button type="button" className="btn secondary" disabled={!valid} onClick={()=>point(Number(latitude),Number(longitude))}>{t('Use coordinates','স্থানাঙ্ক ব্যবহার করুন')}</button>{value&&<button type="button" className="text-link" onClick={()=>{onChange(null);setLatitude('');setLongitude('')}}>{t('Clear selection','নির্বাচন মুছুন')}</button>}</div>
@@ -67,7 +70,7 @@ export function FarmLocationEditor({farm,perform,locale='en'}:{farm:Farm;perform
   {!area.district&&<label>{t('District / area name','জেলা / এলাকার নাম')}
     <input required maxLength={80} value={district} onChange={e=>{setDistrict(e.target.value);if(selection)resetPoint()}}/></label>}
   {cleared&&<p role="status">{t('Area changed. Choose your weather pin again if needed.','এলাকা বদলেছে। প্রয়োজনে আবার আবহাওয়ার স্থান বাছুন।')}</p>}
-  <LocationPicker key={revision} value={selection} onChange={point=>{
+  <LocationPicker key={revision} area={area} value={selection} onChange={point=>{
     setSelection(point);setConsent(false);setCleared(false);
     if(point&&!area.district&&(point.district!=='Selected area'||!district))setDistrict(point.district);
   }} locale={locale}/>
@@ -119,7 +122,7 @@ export function FarmCreateForm({perform,locale='en'}:{perform:Perform;locale?:st
   {!area.district&&<label>{t('District / area name','জেলা / এলাকার নাম')}<input required maxLength={80} value={district}
     onChange={e=>{setDistrict(e.target.value);if(selection)clearPin()}}/></label>}
   {cleared&&<p role="status">{t('Area changed. Choose your weather pin again if needed.','এলাকা বদলেছে। প্রয়োজনে আবার আবহাওয়ার স্থান বাছুন।')}</p>}
-  <LocationPicker key={revision} value={selection} onChange={point=>{
+  <LocationPicker key={revision} area={area} value={selection} onChange={point=>{
     setConsent(false);setCleared(false);setSelection(point);
     if(point&&!area.district&&!district)setDistrict(point.district);
   }} locale={locale}/>

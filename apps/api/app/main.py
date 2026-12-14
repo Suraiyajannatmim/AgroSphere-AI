@@ -37,10 +37,10 @@ from .identity import require_user, user_view
 from .admin_console import router as admin_console_router
 from .market_privacy import owner_export as market_owner_export, erase_account as erase_market_account
 from .market_auth import router as auth_router, AuthLimiter
-from .otp_auth import router as otp_router, demo_login_enabled, hosted_password_accounts_enabled, open_identity
+from .otp_auth import router as otp_router, hosted_password_accounts_enabled, open_identity
 from .local_signup_inbox import LocalSignupInbox
 from .rescue import router as rescue_router
-from . import memberships, contact_codes, rain_alerts
+from . import memberships, contact_codes, rain_alerts, weather_alerts
 from .farmer_pro import router as farmer_pro_router
 from .field_watch import RECORD_KINDS as FIELD_WATCH_RECORDS, router as field_watch_router
 from .account_profile import router as account_profile_router
@@ -58,13 +58,12 @@ from .district_prices_catalog import COMMODITY_OPTIONS
 from .doctor_context import FarmerContext
 from .doctor_photos import case_photo_paths, decode_photo, read_upload
 from . import media_storage as media
-from .cloud_config import validate_cloud, hosted
+from .cloud_config import validate_cloud
 from .doctor_models import CROPS, DoctorRegistry, VisionUnavailable, normalize_crop
 from .schemas import (
     ActionUpdate,
     ComparisonInput,
     ComparisonScenarioInput,
-    DemoLogin,
     DeviceInput,
     DoctorCheckInInput,
     DoctorReminderInput,
@@ -123,6 +122,16 @@ async def _market_sweep():
         await asyncio.sleep(30)
 
 
+async def _weather_sweep():
+    while True:
+        try:
+            await asyncio.to_thread(weather_alerts.run_once)
+            await asyncio.to_thread(rain_alerts.run_once)
+        except Exception:
+            logging.getLogger(__name__).warning('Weather sweep failed; will retry')
+        await asyncio.sleep(900)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     validate_cloud()
@@ -137,12 +146,16 @@ async def lifespan(app: FastAPI):
     app.state.code_limiter = AuthLimiter(window=600, ip_limit=35, identity_limit=15, by_destination=True)
     app.state.market_auth_limiter = AuthLimiter()
     app.state.farmer_chat_limiter = AuthLimiter(ip_limit=60, identity_limit=14, by_destination=True)
-    app.state.demo_login_limiter = AuthLimiter(window=3600, ip_limit=30, identity_limit=30)
     app.state.local_signup_inbox = LocalSignupInbox()
     worker = asyncio.create_task(_market_sweep()) if os.getenv('ENABLE_INLINE_MARKET_WORKER') == '1' else None
+    weather_worker = asyncio.create_task(_weather_sweep()) if os.getenv('ENABLE_INLINE_MARKET_WORKER') == '1' else None
     try:
         yield
     finally:
+        if weather_worker is not None:
+            weather_worker.cancel()
+            with suppress(asyncio.CancelledError):
+                await weather_worker
         if worker is not None:
             worker.cancel()
             with suppress(asyncio.CancelledError):
@@ -165,7 +178,7 @@ async def request_headers(request: Request, call_next):
     request.state.request_id = uuid4().hex
     path = request.url.path.rstrip('/')
     if (public_demo_enabled() and request.method == 'POST' and path.startswith('/api/v1/auth/')
-            and path not in {'/api/v1/auth/demo', '/api/v1/auth/logout', '/api/v1/auth/admin/login'}
+            and path not in {'/api/v1/auth/logout', '/api/v1/auth/admin/login'}
             and not ((path in {'/api/v1/auth/signup', '/api/v1/auth/password',
                               '/api/v1/auth/otp/start', '/api/v1/auth/otp/verify'} or path.startswith('/api/v1/auth/recovery/'))
                      and hosted_password_accounts_enabled())):
@@ -568,60 +581,6 @@ app.openapi = custom_openapi
 
 
 # ── Auth & health ────────────────────────────────────────────────────────────
-
-@app.post('/api/v1/auth/demo')
-def login(body: DemoLogin, db: Db, request: Request):
-    if not demo_login_enabled():
-        raise HTTPException(404, 'Demo sign-in is disabled')
-    if public_demo_enabled() or hosted():
-        request.app.state.demo_login_limiter.check(request.client.host if request.client else 'unknown', 'demo')
-    user = User(
-        name=body.name,
-        is_demo=True,
-        preferences={'language': 'en', 'theme': 'light', 'retraining_consent': False, 'selected_plot_id': None},
-    )
-    db.add(user)
-    db.flush()
-    raw = secrets.token_urlsafe(40)
-    db.add(Token(
-        id=hashlib.sha256(raw.encode()).hexdigest(),
-        user_id=user.id,
-        expires=(datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
-    ))
-    farm = add(db, user, 'farm', dict(
-        name='Gazipur Demo Farm',
-        district='Gazipur',
-        latitude=None,
-        longitude=None,
-        location_consent=False,
-        meta=provenance(),
-    ))
-    plot = add(
-        db,
-        user,
-        'plot',
-        dict(farm_id=farm.id, name='Tomato plot · A', crop='tomato', area_acres='1.2', stage='Vegetative', low_lying=False, meta=provenance()),
-        farm_id=farm.id,
-    )
-    for market, price in [('Gazipur demo wholesale', '42.00'), ('Dhaka demo wholesale', '46.00')]:
-        add(db, user, 'price', dict(
-            market=market,
-            commodity='tomato',
-            price=price,
-            unit='BDT/kg',
-            price_type='wholesale',
-            grade='unspecified',
-            observed_at='2026-11-15',
-            meta=provenance(observed_at='2026-11-15'),
-        ))
-    upsert_action(db, user, plot.id, 'doctor', 'Start your first crop screening', 'Upload a clear tomato leaf photo. Review model evidence and uncertainty.', provenance())
-    upsert_action(db, user, plot.id, 'flood', 'Review rain preparedness', 'Explore the clearly labeled simulated rain outlook.', provenance())
-    upsert_action(db, user, plot.id, 'market', 'Compare selling options', 'Enter all costs before comparing synthetic market quotes.', provenance())
-    user.preferences = {**_prefs(user), 'selected_plot_id': plot.id}
-    audit(db, user, 'demo.created', farm.id)
-    db.commit()
-    return dict(token=raw, user_id=user.id, plot_id=plot.id)
-
 
 @app.post('/api/v1/auth/logout')
 def logout(user: Who, db: Db, authorization: Annotated[str, Header()]):

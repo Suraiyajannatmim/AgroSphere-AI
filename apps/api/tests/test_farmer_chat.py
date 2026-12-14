@@ -137,7 +137,7 @@ def test_plot_chat_is_private_and_resumes_without_duplicate_turns(client, sessio
     index = '/api/v1/farmer-chat/conversations'
     assert client.get(index,params={'plot_id':session['plot_id']}).json()['items'][0]['id']==thread['conversation_id']
     assert client.get(index).json()=={'items':[]}
-    other = client.post('/api/v1/auth/demo', json={}).json()
+    other = client.post('/api/v1/test/farm', json={}).json()
     assert client.get(path, headers={'Authorization':'Bearer '+other['token']}).status_code == 404
     assert send(client, 'tasks', plot_id=other['plot_id']).status_code == 404
     assert send(client, 'changed question', **params).status_code == 409
