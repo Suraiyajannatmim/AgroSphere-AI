@@ -88,7 +88,7 @@ def _mapped_property(lat,lon,name,cache_window):
          'SUBSET':[f'Long({lon-delta:.6f},{lon+delta:.6f})',f'Lat({lat-delta:.6f},{lat+delta:.6f})'],
          'SUBSETTINGCRS':crs,'OUTPUTCRS':crs},
         {**common,'VERSION':'1.0.0','COVERAGE':f'{name}_0-5cm_mean','CRS':'EPSG:4326',
-         'BBOX':f'{lon-delta:.6f},{lat-delta:.6f},{lon+delta:.6f},{lat+delta:.6f}','WIDTH':1,'HEIGHT':1'}
+         'BBOX':f'{lon-delta:.6f},{lat-delta:.6f},{lon+delta:.6f},{lat+delta:.6f}','WIDTH':1,'HEIGHT':1}
     ]
     for params in variants:
         try:
