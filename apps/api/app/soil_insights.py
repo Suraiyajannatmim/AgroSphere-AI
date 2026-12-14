@@ -73,33 +73,43 @@ def modeled_conditions(lat, lon, now):
 
 
 def mapped_property(lat,lon,name):
-    return _mapped_property(round(lat,4),round(lon,4),name)
+    return _mapped_property(round(lat,4),round(lon,4),name,int(datetime.now(timezone.utc).timestamp()//300))
 
 @lru_cache(maxsize=512)
-def _mapped_property(lat,lon,name):
+def _mapped_property(lat,lon,name,cache_window):
     divisor,low,high=PROPERTIES[name]
-    # WCS 1.0 accepts an EPSG:4326 bbox in lon/lat order. Request a tiny
-    # area at the farm point, not a farm-boundary average.
+    # Prefer current WCS 2.0.1. A small bounded raster is sampled at its
+    # center; fallback to the legacy one-pixel request if unsupported.
     delta=.0015
-    response=httpx.get(WCS,params={'map':f'/map/{name}.map','SERVICE':'WCS','VERSION':'1.0.0',
-       'REQUEST':'GetCoverage','COVERAGE':f'{name}_0-5cm_mean','CRS':'EPSG:4326',
-       'BBOX':f'{lon-delta:.6f},{lat-delta:.6f},{lon+delta:.6f},{lat+delta:.6f}',
-       'WIDTH':1,'HEIGHT':1,'FORMAT':'GEOTIFF_INT16'},timeout=20)
-    response.raise_for_status()
-    if len(response.content)>256000:
-        raise ValueError('Unexpected coverage size')
-    with Image.open(BytesIO(response.content)) as image:
-        if image.format!='TIFF' or image.size!=(1,1) or image.mode not in ('I','I;16','I;16B','I;16L','F'):
-            raise ValueError('Unexpected coverage raster')
-        raw=image.getpixel((0,0))
-        nodata=image.tag_v2.get(42113)
-        if nodata is not None:
-            try:
-                if raw==float(nodata): return None
-            except (ValueError,TypeError): return None
-        val=raw/divisor
-        # Zero pH is not a meaningful prediction for agricultural soil.
-        return round(val,3) if numeric(val,low,high) and (name!='phh2o' or val>0) else None
+    crs='http://www.opengis.net/def/crs/EPSG/0/4326'
+    common={'map':f'/map/{name}.map','SERVICE':'WCS','REQUEST':'GetCoverage','FORMAT':'GEOTIFF_INT16'}
+    variants=[
+        {**common,'VERSION':'2.0.1','COVERAGEID':f'{name}_0-5cm_mean',
+         'SUBSET':[f'Long({lon-delta:.6f},{lon+delta:.6f})',f'Lat({lat-delta:.6f},{lat+delta:.6f})'],
+         'SUBSETTINGCRS':crs,'OUTPUTCRS':crs},
+        {**common,'VERSION':'1.0.0','COVERAGE':f'{name}_0-5cm_mean','CRS':'EPSG:4326',
+         'BBOX':f'{lon-delta:.6f},{lat-delta:.6f},{lon+delta:.6f},{lat+delta:.6f}','WIDTH':1,'HEIGHT':1'}
+    ]
+    for params in variants:
+        try:
+            response=httpx.get(WCS,params=params,timeout=12,follow_redirects=True)
+            response.raise_for_status()
+            if len(response.content)>256000:
+                raise ValueError('Unexpected coverage size')
+            with Image.open(BytesIO(response.content)) as image:
+                if image.format!='TIFF' or not all(1<=n<=16 for n in image.size) or image.mode not in ('I','I;16','I;16B','I;16L','F'):
+                    raise ValueError('Unexpected coverage raster')
+                raw=image.getpixel((image.width//2,image.height//2))
+                nodata=image.tag_v2.get(42113)
+                if nodata is not None and raw==float(nodata):
+                    continue
+                val=raw/divisor
+                if numeric(val,low,high) and (name!='phh2o' or val>0):
+                    return round(val,3)
+        except (httpx.HTTPError,ValueError,TypeError,OSError,OverflowError) as exc:
+            logger.warning('SoilGrids %s WCS %s failed (%s)',name,params['VERSION'],type(exc).__name__)
+    # Do not cache failures, including missing coverage.
+    raise ValueError('No valid SoilGrids coverage')
 
 
 def safe_call(fn,*args):

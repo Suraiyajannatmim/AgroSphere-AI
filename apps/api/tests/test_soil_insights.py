@@ -21,7 +21,7 @@ def test_soil_units_and_time(monkeypatch):
 
 def test_wcs_scaling_and_nodata(monkeypatch):
     def get(url,**kwargs):
-        assert kwargs['params']['COVERAGE']=='phh2o_0-5cm_mean'
+        assert kwargs['params']['COVERAGEID']=='phh2o_0-5cm_mean'
         buffer=BytesIO()
         Image.new('I;16',(1,1),65).save(buffer,format='TIFF')
         return httpx.Response(200,request=httpx.Request('GET',url),content=buffer.getvalue())
@@ -66,3 +66,18 @@ def test_soil_rate_limit_is_not_retried(monkeypatch):
     result=s.modeled_conditions(23,90,datetime.now(timezone.utc))
     assert calls==[s.WEATHER]
     assert result['status']=='unavailable' and result['reason']=='http_429'
+
+
+def test_wcs_fallback_and_retry_after_missing(monkeypatch):
+    calls=[]
+    def get(url,**kwargs):
+        calls.append(kwargs['params']['VERSION'])
+        if len(calls)<=2 or kwargs['params']['VERSION']=='2.0.1':
+            return httpx.Response(503,request=httpx.Request('GET',url))
+        buffer=BytesIO()
+        Image.new('I;16',(1,1),70).save(buffer,format='TIFF')
+        return httpx.Response(200,request=httpx.Request('GET',url),content=buffer.getvalue())
+    monkeypatch.setattr(s.httpx,'get',get)
+    assert s.safe_call(s.mapped_property,23.59168,90.01603,'phh2o') is None
+    assert s.mapped_property(23.59168,90.01603,'phh2o')==7
+    assert calls==['2.0.1','1.0.0','2.0.1','1.0.0']
