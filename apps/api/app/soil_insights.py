@@ -72,8 +72,35 @@ def modeled_conditions(lat, lon, now):
     return {'status':'unavailable','time':None,'values':{},'reason':reason}
 
 
+def _raster_property(lat,lon,name):
+    """Sample the original 250 m SoilGrids WebDAV VRT, without WCS."""
+    import rasterio
+    from rasterio.warp import transform
+    from rasterio.errors import RasterioError
+    url=f'https://files.isric.org/soilgrids/latest/data/{name}/{name}_0-5cm_mean.vrt'
+    try:
+        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN='EMPTY_DIR',
+                          GDAL_HTTP_CONNECTTIMEOUT='5',GDAL_HTTP_TIMEOUT='8',
+                          GDAL_HTTP_MAX_RETRY='0',GDAL_CACHEMAX=16*1024*1024):
+            with rasterio.open('/vsicurl/'+url) as dataset:
+                if not dataset.crs:
+                    raise ValueError('Missing raster CRS')
+                xs,ys=transform('EPSG:4326',dataset.crs,[lon],[lat])
+                x,y=xs[0],ys[0]
+                row,col=dataset.index(x,y)
+                if not (0<=row<dataset.height and 0<=col<dataset.width):
+                    return None
+                sample=next(dataset.sample([(x,y)],indexes=1,masked=True))[0]
+                if getattr(sample,'mask',False):
+                    return None
+                return float(sample)
+    except (RasterioError, OSError, ValueError, StopIteration) as exc:
+        logger.warning('SoilGrids %s WebDAV sample failed (%s)',name,type(exc).__name__)
+        return None
+
+
 def mapped_property(lat,lon,name):
-    return _mapped_property(round(lat,4),round(lon,4),name,int(datetime.now(timezone.utc).timestamp()//300))
+    return _mapped_property(round(lat,4),round(lon,4),name,int(datetime.now(timezone.utc).timestamp()//86400))
 
 @lru_cache(maxsize=512)
 def _mapped_property(lat,lon,name,cache_window):
@@ -85,7 +112,7 @@ def _mapped_property(lat,lon,name,cache_window):
     common={'map':f'/map/{name}.map','SERVICE':'WCS','REQUEST':'GetCoverage','FORMAT':'GEOTIFF_INT16'}
     variants=[
         {**common,'VERSION':'2.0.1','COVERAGEID':f'{name}_0-5cm_mean',
-         'SUBSET':[f'Long({lon-delta:.6f},{lon+delta:.6f})',f'Lat({lat-delta:.6f},{lat+delta:.6f})'],
+         'SUBSET':[f'long({lon-delta:.6f},{lon+delta:.6f})',f'lat({lat-delta:.6f},{lat+delta:.6f})'],
          'SUBSETTINGCRS':crs,'OUTPUTCRS':crs},
         {**common,'VERSION':'1.0.0','COVERAGE':f'{name}_0-5cm_mean','CRS':'EPSG:4326',
          'BBOX':f'{lon-delta:.6f},{lat-delta:.6f},{lon+delta:.6f},{lat+delta:.6f}','WIDTH':1,'HEIGHT':1}
@@ -102,12 +129,19 @@ def _mapped_property(lat,lon,name,cache_window):
                 raw=image.getpixel((image.width//2,image.height//2))
                 nodata=image.tag_v2.get(42113)
                 if nodata is not None and raw==float(nodata):
+                    logger.info('SoilGrids %s WCS %s returned nodata',name,params['VERSION'])
                     continue
                 val=raw/divisor
                 if numeric(val,low,high) and (name!='phh2o' or val>0):
                     return round(val,3)
         except (httpx.HTTPError,ValueError,TypeError,OSError,OverflowError) as exc:
             logger.warning('SoilGrids %s WCS %s failed (%s)',name,params['VERSION'],type(exc).__name__)
+    raw=_raster_property(lat,lon,name)
+    if raw is not None:
+        val=raw/divisor
+        if numeric(val,low,high) and (name!='phh2o' or val>0):
+            logger.info('SoilGrids %s recovered using WebDAV raster',name)
+            return round(val,3)
     # Do not cache failures, including missing coverage.
     raise ValueError('No valid SoilGrids coverage')
 

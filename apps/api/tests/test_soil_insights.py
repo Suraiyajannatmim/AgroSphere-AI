@@ -69,6 +69,7 @@ def test_soil_rate_limit_is_not_retried(monkeypatch):
 
 
 def test_wcs_fallback_and_retry_after_missing(monkeypatch):
+    monkeypatch.setattr(s,'_raster_property',lambda *_:None)
     calls=[]
     def get(url,**kwargs):
         calls.append(kwargs['params']['VERSION'])
@@ -81,3 +82,27 @@ def test_wcs_fallback_and_retry_after_missing(monkeypatch):
     assert s.safe_call(s.mapped_property,23.59168,90.01603,'phh2o') is None
     assert s.mapped_property(23.59168,90.01603,'phh2o')==7
     assert calls==['2.0.1','1.0.0','2.0.1','1.0.0']
+
+
+def test_webdav_recovers_original_soilgrids_units(monkeypatch):
+    def get(url,**kwargs):
+        return httpx.Response(503,request=httpx.Request('GET',url))
+    monkeypatch.setattr(s.httpx,'get',get)
+    raw={'phh2o':64,'soc':175,'nitrogen':132}
+    monkeypatch.setattr(s,'_raster_property',lambda lat,lon,name:raw[name])
+    assert s.mapped_property(23.5917,90.0161,'phh2o')==6.4
+    assert s.mapped_property(23.5917,90.0161,'soc')==17.5
+    assert s.mapped_property(23.5917,90.0161,'nitrogen')==1.32
+
+
+def test_raster_sample_local_geotiff(monkeypatch,tmp_path):
+    import rasterio
+    import numpy as np
+    from rasterio.transform import from_origin
+    path=tmp_path/'soil.tif'
+    with rasterio.open(path,'w',driver='GTiff',width=2,height=2,count=1,dtype='int16',crs='EPSG:4326',transform=from_origin(90,24,.01,.01),nodata=-32768) as dataset:
+        dataset.write(np.array([[65,-32768],[72,80]],dtype='int16'),1)
+    original=rasterio.open
+    monkeypatch.setattr(rasterio,'open',lambda *_args,**_kwargs:original(path))
+    assert s._raster_property(23.995,90.005,'phh2o')==65
+    assert s._raster_property(23.995,90.015,'phh2o') is None

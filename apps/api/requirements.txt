@@ -13,3 +13,4 @@ uvicorn[standard]==0.54.0
 pytest==9.2.0
 cryptography==49.0.0
 pypdf==7.1.1
+rasterio==1.4.3
