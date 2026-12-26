@@ -572,3 +572,21 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.demoEntry { margin-block-start: 22px; }
+.demoDivider {
+  display: flex; align-items: center; gap: 12px; color: var(--muted);
+  font-size: .8rem; margin-block-end: 13px;
+}
+.demoDivider::before, .demoDivider::after {
+  content: ''; flex: 1; height: 1px; background: var(--line);
+}
+.demoButton {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 50px; padding: 12px 15px; border: 1px solid var(--primary);
+  border-radius: 10px; color: var(--primary); background: var(--mint);
+  font-weight: 700; font-size: .94rem; text-decoration: none;
+}
+.demoButton > span { display: flex; align-items: center; gap: 9px; }
+.demoButton:hover { background: var(--canvas); }
+.demoEntry p { margin: 9px 0 0; font-size: .79rem; color: var(--muted); line-height: 1.5; }

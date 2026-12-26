@@ -224,7 +224,6 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
 
   const accountLinks = <nav className={styles.mastActions} aria-label={t('Account links', 'অ্যাকাউন্টের লিংক')}>
         <Link href={'/'+locale+'/plans'}>{t('Subscription plans', 'সাবস্ক্রিপশন প্ল্যান')}</Link>
-        <Link href={`/${locale}/judge-demo`}>{t('Judges demo', 'বিচারকদের ডেমো')}</Link>
         <Link href={`/${locale}/phone-access`}>{t('Button phone access', 'বাটন ফোন সেবা')}</Link>
         {!FRONTEND_PREVIEW && <Link href={`/${locale}/admin`}>
           <ShieldCheck size={17} aria-hidden="true"/>{t('Admin sign in', 'অ্যাডমিন সাইন ইন')}
@@ -358,6 +357,14 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
             </button>
           </form>}
         {error && <p className="error" role="alert">{error}</p>}
+        {!signup && <div className={styles.demoEntry}>
+          <span className={styles.demoDivider}>{t('or', 'অথবা')}</span>
+          <Link className={styles.demoButton} href={`/${locale}/judge-demo`}>
+            <span><Sprout size={20} aria-hidden="true"/>{t('Try Demo', 'ডেমো দেখুন')}</span>
+            <ArrowRight size={18} aria-hidden="true"/>
+          </Link>
+          <p>{t('No login required. Explore a ready-to-use farm with sample data.', 'সাইন ইন লাগবে না। নমুনা তথ্যসহ তৈরি খামারটি ব্যবহার করে দেখুন।')}</p>
+        </div>}
         {signup && <div className={styles.signupLinks}>{accountLinks}</div>}
       </section>;
 
