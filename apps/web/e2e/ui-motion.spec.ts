@@ -10,18 +10,18 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
   await page.setViewportSize({width:1280,height:800});
   await page.goto('/en');
   const art=page.locator('.account-farm-art');
-  const coverImage=/\/bangladesh-fieldscape\.webp/;
+  const coverImage=/\/account-harvest-cover\.webp/;
   await expect(art).toHaveCSS('background-image',coverImage);
   await expect(art).toHaveCSS('animation-name','account-farm-arrive');
-  const heading=page.getByRole('heading',{name:'Know your field. Grow smarter.'});
+  const heading=page.getByRole('heading',{name:'From farm to market'});
   const phrases=heading.locator('.account-headline-line > span');
-  await expect(phrases).toHaveText(['Know your field.', 'Grow smarter.']);
+  await expect(phrases).toHaveText(['From farm', 'to market']);
   await expect(phrases.first()).toHaveCSS('animation-name','account-headline-enter');
   await expect(phrases.last()).toHaveCSS('animation-delay','0.22s');
   await expect.poll(() => phrases.last().evaluate(phrase =>
     phrase.getBoundingClientRect().top - phrase.parentElement!.getBoundingClientRect().top,
   )).toBe(0);
-  const asset=await page.request.get('/bangladesh-fieldscape.webp');
+  const asset=await page.request.get('/account-harvest-cover.webp');
   expect(asset.ok()).toBeTruthy();
   expect(asset.headers()['content-type']).toContain('image/webp');
   const modes=page.getByRole('group',{name:'Account options'});
@@ -40,9 +40,9 @@ test('the account headline rises phrase by phrase and stays readable in reduced 
 
   await page.setViewportSize({width:375,height:812});
   await page.goto('/bn');
-  const bengaliHeading=page.getByRole('heading',{name:'নিজের জমি জানুন। বুদ্ধিমত্তায় চাষ করুন।'});
+  const bengaliHeading=page.getByRole('heading',{name:'খামার থেকে বাজারে'});
   const bengaliPhrases=bengaliHeading.locator('.account-headline-line > span');
-  await expect(bengaliPhrases).toHaveText(['নিজের জমি জানুন।', 'বুদ্ধিমত্তায় চাষ করুন।']);
+  await expect(bengaliPhrases).toHaveText(['খামার থেকে', 'বাজারে']);
   await expect(bengaliPhrases.last()).toHaveCSS('animation-name','account-headline-enter');
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/bn');

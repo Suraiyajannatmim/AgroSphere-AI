@@ -24,6 +24,7 @@ type Props = {
   plotControl: ReactNode;
   weather: ReactNode;
   demo: boolean;
+  sample?: { navigate: (path: string) => string; onGuide: () => void };
 };
 
 const lenses = [
@@ -49,11 +50,12 @@ const tools = [
   {category:'records', path:'/offline-farm.html', Icon:BookOpen, label:['Offline notebook','অফলাইন খাতা'], desc:['Read saved records','সংরক্ষিত তথ্য পড়ুন']},
 ] as const;
 
-export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestCase,casesTotal,casesState,plotControl,weather,demo}:Props) {
+export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestCase,casesTotal,casesState,plotControl,weather,demo,sample}:Props) {
   const t = (en:string,bn:string) => locale==='bn'?bn:en;
   const i = locale==='bn'?1:0;
   const local = (value:readonly [string,string]) => value[i];
-  const link = (path:string) => `/${locale}/${path}`;
+  const link = (path:string) => sample ? sample.navigate(path) : `/${locale}/${path}`;
+  const NavLink = sample ? 'a' : Link;
   const numbers = new Intl.NumberFormat(locale==='bn'?'bn-BD':'en-BD',{maximumFractionDigits:3});
   const [lens,setLens] = useState<Lens>('crop');
   const [category,setCategory] = useState<Category>('all');
@@ -64,8 +66,8 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestC
   const stageIndex = stages.findIndex(([name])=>name===plot?.stage);
   const fieldLink = plot && farm ? link(`farms/${encodeURIComponent(farm.id)}/field-watch/${encodeURIComponent(plot.id)}`) : link('farms');
   const stageName = plot && stageIndex>=0 ? stages[stageIndex][i] : plot?.stage;
-  const matching = tools.filter(tool=>(category==='all'||tool.category===category)&&[...tool.label,...tool.desc].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  const openChat = () => window.dispatchEvent(new CustomEvent('agrosphere:open-farmer-chat',{detail:{plotId:plot?.id}}));
+  const matching = tools.filter(tool=>(!sample||['agrodoctor','farm-tools#irrigation','market'].includes(tool.path))&&(category==='all'||tool.category===category)&&[...tool.label,...tool.desc].join(' ').toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const openChat = () => sample ? sample.onGuide() : window.dispatchEvent(new CustomEvent('agrosphere:open-farmer-chat',{detail:{plotId:plot?.id}}));
   const savedCase = casesState==='success' ? latestCase : undefined;
 
   return <div className="field-desk">
@@ -83,7 +85,7 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestC
         <div className="fd-landscape-header">
           <span>{t('Selected plot','নির্বাচিত জমি')}</span>
           <h2>{plot?.name || t('Choose your plot','আপনার জমি বেছে নিন')}</h2>
-          {plot && <p>{plotCrop || plot.crop} · {numbers.format(Number(plot.area_acres))} {t('acres','একর')}{farm && ' · '+farm.name}</p>}
+          {plot && <p>{plotCrop || plot.crop} · {numbers.format(Number(plot.area_acres))} {t(Number(plot.area_acres)===1?'acre':'acres','একর')}{farm && ' · '+farm.name}</p>}
         </div>
         <div className="fd-hotspots" role="group" aria-label={t('Explore your farm','খামারের কাজ বেছে নিন')}>
           {lenses.map(({id,Icon,label})=><button key={id} type="button" className="fd-hotspot" data-hotspot={id} aria-pressed={lens===id} aria-controls="fd-lens-panel" onClick={()=>setLens(id)}>
@@ -97,14 +99,14 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestC
           {lens==='crop' ? <>
             <span className="fd-inspector-icon"><Camera size={27} aria-hidden/></span>
             <h2>{t('Look closer at your crop','ফসলকে কাছ থেকে দেখুন')}</h2>
-            <p>{t('Screen a leaf or produce photo, then keep the observation with this plot.','পাতা বা ফলের ছবি পরীক্ষা করে এই জমির খাতায় রাখুন।')}</p>
+            <p>{sample?t('Explore a simulated crop screening and save sample observations for this plot.','সিমুলেটেড ফসল পরীক্ষা দেখে এই জমির নমুনা পর্যবেক্ষণ সংরক্ষণ করুন।'):t('Screen a leaf or produce photo, then keep the observation with this plot.','পাতা বা ফলের ছবি পরীক্ষা করে এই জমির খাতায় রাখুন।')}</p>
             <div className="fd-evidence">
-              <span>{t('Saved screenings','সংরক্ষিত পরীক্ষা')}</span>
+              <span>{sample?t('Saved sample observations','সংরক্ষিত নমুনা পর্যবেক্ষণ'):t('Saved screenings','সংরক্ষিত পরীক্ষা')}</span>
               <strong>{!plot ? '—' : casesState==='pending' ? '…' : casesState==='error' ? t('Unavailable','তথ্য নেই') : numbers.format(casesTotal)}</strong>
               {savedCase && <small>{t('Latest: ','সর্বশেষ: ')}{formatTime(savedCase.created_at,locale)} · {savedCase.meta.is_simulated?t('Sample','নমুনা'):savedCase.meta.source_name}</small>}
             </div>
-            <Link href={link('agrodoctor')} className="fd-main-action"><Camera size={21} aria-hidden/>{t('Check a photo','ছবি পরীক্ষা করুন')}<ArrowUpRight size={20} aria-hidden/></Link>
-            {savedCase && <Link className="fd-minor-action" href={link('agrodoctor/'+encodeURIComponent(savedCase.id))}>{t('Open latest screening','সর্বশেষ পরীক্ষা খুলুন')}<ArrowRight size={17} aria-hidden/></Link>}
+            <NavLink href={link('agrodoctor')} className="fd-main-action"><Camera size={21} aria-hidden/>{sample?t('Check a sample photo','নমুনা ছবি পরীক্ষা করুন'):t('Check a photo','ছবি পরীক্ষা করুন')}<ArrowUpRight size={20} aria-hidden/></NavLink>
+            {savedCase && <NavLink className="fd-minor-action" href={link('agrodoctor/'+encodeURIComponent(savedCase.id))}>{t('Open latest screening','সর্বশেষ পরীক্ষা খুলুন')}<ArrowRight size={17} aria-hidden/></NavLink>}
           </> : lens==='field' ? <>
             <span className="fd-inspector-icon"><Satellite size={27} aria-hidden/></span>
             <h2>{t('Read the field before acting','কাজের আগে জমির তথ্য দেখুন')}</h2>
@@ -112,11 +114,11 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestC
             <div className="fd-evidence">
               <span>{t('Weather context','আবহাওয়ার প্রেক্ষাপট')}</span>
               <strong className="fd-evidence-text">{hasWeatherLocation?t('Saved farm pin','খামারের অবস্থান আছে'):demo?t('Sample weather','নমুনা আবহাওয়া'):location?t('District context','জেলার তথ্য'):t('Location needed','অবস্থান প্রয়োজন')}</strong>
-              <small>{t('Satellite availability is shown in Field Watch.','উপগ্রহের প্রাপ্যতা জমির নজরদারিতে দেখানো হয়।')}</small>
+              <small>{sample?t('Explore a simulated NDVI comparison in Field Watch.','জমির নজরদারিতে নমুনা NDVI তুলনা দেখুন।'):t('Satellite availability is shown in Field Watch.','উপগ্রহের প্রাপ্যতা জমির নজরদারিতে দেখানো হয়।')}</small>
             </div>
-            <Link href={fieldLink} className="fd-main-action"><Satellite size={20} aria-hidden/>{plot&&farm?t('Open Field Watch','জমির নজরদারি খুলুন'):t('Set up a farm','খামার যোগ করুন')}<ArrowUpRight size={20} aria-hidden/></Link>
-            <Link className="fd-minor-action" href={link('farm-tools#soil')}>{t('Explore soil information','মাটির তথ্য দেখুন')}<ArrowRight size={17} aria-hidden/></Link>
-            <a className="fd-minor-action" href="#plot-weather"><CloudRain size={18} aria-hidden/>{t('View plot weather','জমির আবহাওয়া দেখুন')}<ArrowRight size={17} aria-hidden/></a>
+            <NavLink href={fieldLink} className="fd-main-action"><Satellite size={20} aria-hidden/>{plot&&farm?t('Open Field Watch','জমির নজরদারি খুলুন'):t('Set up a farm','খামার যোগ করুন')}<ArrowUpRight size={20} aria-hidden/></NavLink>
+            <NavLink className="fd-minor-action" href={link(sample?'farm-tools#irrigation':'farm-tools#soil')}>{sample?t('Explore rainfall scenario','বৃষ্টির পরিস্থিতি দেখুন'):t('Explore soil information','মাটির তথ্য দেখুন')}<ArrowRight size={17} aria-hidden/></NavLink>
+            <a className="fd-minor-action" href={sample?link('dashboard#plot-weather'):'#plot-weather'}><CloudRain size={18} aria-hidden/>{t('View plot weather','জমির আবহাওয়া দেখুন')}<ArrowRight size={17} aria-hidden/></a>
           </> : <>
             <span className="fd-inspector-icon"><ShoppingBasket size={27} aria-hidden/></span>
             <h2>{t('Make the harvest count','ফসলের ন্যায্য দাম খুঁজুন')}</h2>
@@ -126,21 +128,21 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestC
               <strong className="fd-evidence-text">{plotCrop || plot?.crop || t('Choose a plot','জমি বেছে নিন')}</strong>
               <small>{t('Market price estimates are not guaranteed earnings.','আনুমানিক দাম লাভের নিশ্চয়তা নয়।')}</small>
             </div>
-            <Link href={link('market')} className="fd-main-action"><ShoppingBasket size={20} aria-hidden/>{t('Open price comparison','দাম তুলনা খুলুন')}<ArrowUpRight size={20} aria-hidden/></Link>
-            <Link className="fd-minor-action" href={link('agrorescue')}>{t('Explore sale options','বিক্রির উপায় দেখুন')}<ArrowRight size={17} aria-hidden/></Link>
+            <NavLink href={link('market')} className="fd-main-action"><ShoppingBasket size={20} aria-hidden/>{t('Open price comparison','দাম তুলনা খুলুন')}<ArrowUpRight size={20} aria-hidden/></NavLink>
+            <NavLink className="fd-minor-action" href={link(sample?'action-center':'agrorescue')}>{sample?t('View action plan','করণীয় পরিকল্পনা দেখুন'):t('Explore sale options','বিক্রির উপায় দেখুন')}<ArrowRight size={17} aria-hidden/></NavLink>
           </>}
         </div>
-        <button type="button" className="fd-ask" onClick={openChat}><MessageCircle size={20} aria-hidden/>{t('Ask AI about this plot','এই জমি নিয়ে AI-কে জিজ্ঞাসা করুন')}<ArrowUpRight size={16} aria-hidden/></button>
+        <button type="button" className="fd-ask" onClick={openChat}><MessageCircle size={20} aria-hidden/>{sample?t('View sample decision guide','নমুনা সিদ্ধান্ত নির্দেশিকা দেখুন'):t('Ask AI about this plot','এই জমি নিয়ে AI-কে জিজ্ঞাসা করুন')}<ArrowUpRight size={16} aria-hidden/></button>
       </div>
     </section>
     {demo && <div className="fd-demo-note field-demo"><Info size={17} aria-hidden/>
-      <span>{hasWeatherLocation?t('Sample market prices','বাজারদরের নমুনা তথ্য'):t('Sample weather and prices','আবহাওয়া ও দামের নমুনা তথ্য')}</span>
-      <Link href={link('transparency')}>{t('View sources','উৎস দেখুন')}<ArrowUpRight size={16} aria-hidden/></Link>
+      <span>{sample?t('All farm data is illustrative. No live providers or account data.','সব খামার তথ্য নমুনা। লাইভ সেবা বা অ্যাকাউন্টের তথ্য নেই।'):hasWeatherLocation?t('Sample market prices','বাজারদরের নমুনা তথ্য'):t('Sample weather and prices','আবহাওয়া ও দামের নমুনা তথ্য')}</span>
+      <NavLink href={link('transparency')}>{t('View sources','উৎস দেখুন')}<ArrowUpRight size={16} aria-hidden/></NavLink>
     </div>}
 
     <section className="fd-season" aria-labelledby="fd-season-title">
       <header><div><h2 id="fd-season-title">{t('Growing journey','ফসলের বৃদ্ধির যাত্রা')}</h2><p>{plot&&stageName?t('Recorded stage: ','সংরক্ষিত পর্যায়: ')+stageName:t('Choose a plot to see its recorded stage.','সংরক্ষিত পর্যায় দেখতে জমি বেছে নিন।')}</p></div>
-        <Link href={link(plot?'farm-tools#calendar':'farms')} className="fd-inline">{plot?t('Update stage','পর্যায় বদলান'):t('Manage plots','জমি পরিচালনা করুন')}<ArrowRight size={17} aria-hidden/></Link></header>
+        {!sample&&<NavLink href={link(plot?'farm-tools#calendar':'farms')} className="fd-inline">{plot?t('Update stage','পর্যায় বদলান'):t('Manage plots','জমি পরিচালনা করুন')}<ArrowRight size={17} aria-hidden/></NavLink>}</header>
       <ol className="fd-stage-line">
         {stages.map(([en,bn],index)=><li key={en} data-current={index===stageIndex} data-past={stageIndex>=0&&index<stageIndex} aria-current={index===stageIndex?'step':undefined}>
           <span className="fd-stage-node">{index===stageIndex?<Sprout size={20} aria-hidden/>:index<stageIndex?<Check size={16} aria-hidden/>:<span/>}</span>
@@ -154,9 +156,9 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestC
       <section className="fd-action-board" aria-labelledby="fd-actions-title">
         <header><div><h2 id="fd-actions-title"><ListChecks size={23} aria-hidden/>{t('Next actions','পরবর্তী কাজ')}</h2>
           <p>{actionsState==='success'&&plot ? numbers.format(openActions.length)+' '+t('open for this plot','টি কাজ বাকি'):t('Saved plot follow-ups','জমির সংরক্ষিত কাজ')}</p></div>
-          <Link className="fd-icon-link" aria-label={t('Open actions','করণীয় খুলুন')} href={link('action-center')}><ArrowUpRight size={20} aria-hidden/></Link></header>
+          <NavLink className="fd-icon-link" aria-label={t('Open actions','করণীয় খুলুন')} href={link('action-center')}><ArrowUpRight size={20} aria-hidden/></NavLink></header>
         {actionsState==='pending'&&plot?<p role="status">{t('Loading actions…','কাজ লোড হচ্ছে…')}</p>:actionsState==='error'&&plot?<p role="alert">{t('Actions could not be loaded. Open the action center to retry.','কাজ লোড করা যায়নি। আবার চেষ্টা করতে করণীয় খুলুন।')}</p>:!plot?<p>{t('Select a plot to view its actions.','কাজ দেখতে জমি বেছে নিন।')}</p>:openActions.length?<ol className="fd-actions-list">{openActions.slice(0,3).map(action=><li key={action.id}><span className="fd-action-dot" aria-hidden/><div><strong>{action.title}</strong><p>{action.reason}</p><small>{action.meta.is_simulated?t('Sample','নমুনা'):action.meta.source_name}{action.meta.freshness==='stale'?' · '+t('Check date','তারিখ দেখুন'):''}</small></div></li>)}</ol>:<div className="fd-no-actions"><Check size={27} aria-hidden/><p>{t('No saved open actions for this plot.','এই জমির জন্য কোনো খোলা কাজ নেই।')}</p></div>}
-        <footer><Link href={link('action-center')} className="fd-inline">{t('View actions','করণীয় দেখুন')}<ArrowRight size={17} aria-hidden/></Link><Link href={link('history')} className="fd-inline"><History size={17} aria-hidden/>{t('History','ইতিহাস')}</Link></footer>
+        <footer><NavLink href={link('action-center')} className="fd-inline">{t('View actions','করণীয় দেখুন')}<ArrowRight size={17} aria-hidden/></NavLink>{!sample&&<NavLink href={link('history')} className="fd-inline"><History size={17} aria-hidden/>{t('History','ইতিহাস')}</NavLink>}</footer>
       </section>
     </div>
 
@@ -164,16 +166,16 @@ export function FarmHome({locale,farm,plot,plotCrop,actions,actionsState,latestC
       <header><h2 id="fd-tools-title">{t('Farm tools','খামারের কাজ')}</h2>
         <label className="fd-search"><Search size={19} aria-hidden/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Find a tool','কাজ খুঁজুন')} aria-label={t('Find a tool','কাজ খুঁজুন')}/>{query&&<button onClick={()=>setQuery('')} type="button" aria-label={t('Clear search','অনুসন্ধান মুছুন')}><X size={18} aria-hidden/></button>}</label></header>
       <div className="fd-filters" role="group" aria-label={t('Filter farm tools','খামারের কাজ ছাঁকুন')}>
-        {categories.map(([id,en,bn])=><button key={id} aria-pressed={id===category} type="button" onClick={()=>setCategory(id)}>{t(en,bn)}</button>)}
+        {categories.filter(([id])=>!sample||id!=='plan'&&id!=='records').map(([id,en,bn])=><button key={id} aria-pressed={id===category} type="button" onClick={()=>setCategory(id)}>{t(en,bn)}</button>)}
       </div>
       <div className="fd-tool-list" aria-live="polite">
         {matching.map(({path,Icon,label,desc})=>{
-          const entry=<><span className="fd-tool-icon"><Icon size={22} strokeWidth={1.8} aria-hidden/></span><span className="fd-tool-copy"><strong>{local(label)}</strong><small>{local(desc)}</small></span><ArrowRight size={17} aria-hidden/></>;
-          return path.startsWith('/')?<a href={path} key={path}>{entry}</a>:<Link href={link(path)} key={path}>{entry}</Link>;
+          const entry=<><span className="fd-tool-icon"><Icon size={22} strokeWidth={1.8} aria-hidden/></span><span className="fd-tool-copy"><strong>{local(label)}</strong><small>{sample&&path==='farm-tools#irrigation'?t('Sample rainfall scenario','নমুনা বৃষ্টির পরিস্থিতি'):sample&&path==='agrodoctor'?t('Sample photo and checklist','নমুনা ছবি ও তালিকা'):local(desc)}</small></span><ArrowRight size={17} aria-hidden/></>;
+          return path.startsWith('/')?<a href={path} key={path}>{entry}</a>:<NavLink href={link(path)} key={path}>{entry}</NavLink>;
         })}
         {!matching.length&&<p className="fd-no-tools">{t('No matching tools. Try another search or category.','কাজ পাওয়া যায়নি। অন্য শব্দ বা বিভাগ বেছে নিন।')}</p>}
       </div>
     </section>
-    <FarmToMarket locale={locale} crop={plot?.crop}/>
+    <FarmToMarket locale={locale} crop={plot?.crop} sampleHref={sample?link('market'):undefined}/>
   </div>;
 }
