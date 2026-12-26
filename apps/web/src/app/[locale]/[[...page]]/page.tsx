@@ -1,5 +1,6 @@
 import {notFound, redirect} from 'next/navigation';
 import Workspace from '@/components/workspace';
+import {PublicFarmDemo} from '@/components/public-farm-demo';
 
 const VALID_LOCALES = new Set(['en', 'bn']);
 const VALID_PAGES = new Set([
@@ -18,6 +19,7 @@ export default async function Page({
   const loc = locale as 'en' | 'bn';
 
   const segments = page ?? [];
+  if (segments.length === 1 && segments[0] === 'demo') return <PublicFarmDemo locale={loc}/>;
   if (segments[0] === 'floodcrop') redirect('/' + loc + '/dashboard#plot-weather');
   if (segments.length === 2 && segments[0] === 'marketplace' && segments[1] === 'admin') {
     redirect('/' + loc + '/admin');

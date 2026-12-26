@@ -4,7 +4,7 @@ import Link from 'next/link';
 import {ContactFlow} from './contact-flow';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {useQuery} from '@tanstack/react-query';
-import {ArrowRight, Languages, LoaderCircle, ShieldCheck, ShoppingBasket, Sprout, X} from 'lucide-react';
+import {ArrowRight, ArrowUpRight, CloudRain, Languages, LoaderCircle, Play, Satellite, ShieldCheck, ShoppingBasket, Sprout, X} from 'lucide-react';
 import {ApiError, FRONTEND_PREVIEW, VERCEL_DEMO, request, setSessionToken} from '@/lib/api';
 import {PROFILE_PHOTO_TYPES, readProfilePhoto, validProfilePhoto} from '@/lib/profile-photo';
 import styles from './account-access.module.css';
@@ -376,14 +376,31 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
       {formPane}
     </dialog> : <div className={styles.layout}>
       <section className={styles.welcome} aria-labelledby="account-welcome-title">
-        <div className={`account-farm-art ${styles.fieldscape}`} aria-hidden="true"/>
         <div className={styles.welcomeCopy}>
           <h1 id="account-welcome-title">
-            <span className="account-headline-line"><span>{t('From farm', 'খামার থেকে')}</span></span>{' '}
-            <span className="account-headline-line"><span>{t('to market', 'বাজারে')}</span></span>
+            <span className="account-headline-line"><span>{t('Know your field.', 'নিজের জমি জানুন।')}</span></span>{' '}
+            <span className="account-headline-line"><span>{t('Grow smarter.', 'বুদ্ধিমত্তায় চাষ করুন।')}</span></span>
           </h1>
-          <p>{t('Check crop photos, plan for rain, and compare selling prices.',
-            'ফসলের ছবি পরীক্ষা করুন, বৃষ্টির জন্য প্রস্তুতি নিন ও বিক্রির দাম তুলনা করুন।')}</p>
+          <p>{t('From satellite observations to crop health and market decisions — one connected farm workspace.',
+            'স্যাটেলাইট পর্যবেক্ষণ থেকে ফসলের স্বাস্থ্য ও বাজারের সিদ্ধান্ত — খামারের সব কাজ এক জায়গায়।')}</p>
+          <Link className={styles.demoLaunch} href={`/${locale}/demo`}>
+            <Play size={18} aria-hidden="true" fill="currentColor"/>{t('Launch interactive demo', 'ইন্টারঅ্যাকটিভ ডেমো চালু করুন')}<ArrowUpRight size={19} aria-hidden="true"/>
+          </Link>
+          <small className={styles.demoNote}>{t('No sign-in needed · sample farm', 'সাইন ইন লাগবে না · নমুনা খামার')}</small>
+        </div>
+        <div className={styles.landscape}>
+          <div className={`account-farm-art ${styles.fieldscape}`} aria-hidden="true"/>
+          <div className={styles.landscapeCaption}>{t('Farm landscape illustration', 'খামারের চিত্র')}</div>
+          <div className={styles.lensRail} aria-label={t('Explore sample workflows', 'নমুনা কাজ দেখুন')}>
+            {[
+              {id:'satellite', icon:Satellite, label:t('Field watch', 'জমি পর্যবেক্ষণ')},
+              {id:'crop', icon:Sprout, label:t('Crop care', 'ফসলের যত্ন')},
+              {id:'water', icon:CloudRain, label:t('Irrigation', 'সেচ')},
+              {id:'market', icon:ShoppingBasket, label:t('Market', 'বাজার')},
+            ].map(({id,icon:Icon,label})=><Link key={id} href={`/${locale}/demo#${id}`}>
+              <Icon size={21} aria-hidden="true"/><span>{label}</span><ArrowUpRight size={14} aria-hidden="true"/>
+            </Link>)}
+          </div>
         </div>
       </section>
       {formPane}
