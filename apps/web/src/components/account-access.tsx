@@ -224,6 +224,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
 
   const accountLinks = <nav className={styles.mastActions} aria-label={t('Account links', 'অ্যাকাউন্টের লিংক')}>
         <Link href={'/'+locale+'/plans'}>{t('Subscription plans', 'সাবস্ক্রিপশন প্ল্যান')}</Link>
+        <Link href={`/${locale}/judge-demo`}>{t('Judges demo', 'বিচারকদের ডেমো')}</Link>
         <Link href={`/${locale}/phone-access`}>{t('Button phone access', 'বাটন ফোন সেবা')}</Link>
         {!FRONTEND_PREVIEW && <Link href={`/${locale}/admin`}>
           <ShieldCheck size={17} aria-hidden="true"/>{t('Admin sign in', 'অ্যাডমিন সাইন ইন')}

@@ -1,6 +1,7 @@
 import {notFound, redirect} from 'next/navigation';
 import Workspace from '@/components/workspace';
 import {PhoneAccess} from '@/components/phone-access';
+import {JudgeDemo} from '@/components/judge-demo';
 
 const VALID_LOCALES = new Set(['en', 'bn']);
 const VALID_PAGES = new Set([
@@ -19,6 +20,7 @@ export default async function Page({
   const loc = locale as 'en' | 'bn';
 
   const segments = page ?? [];
+  if (segments.length === 1 && segments[0] === 'judge-demo') return <JudgeDemo locale={loc}/>;
   if (segments.length === 1 && segments[0] === 'phone-access') return <PhoneAccess locale={loc}/>;
   if (segments[0] === 'floodcrop') redirect('/' + loc + '/dashboard#plot-weather');
   if (segments.length === 2 && segments[0] === 'marketplace' && segments[1] === 'admin') {
