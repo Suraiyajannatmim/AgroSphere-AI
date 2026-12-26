@@ -4,7 +4,6 @@ import './globals.css';
 import './ui-motion.css';
 import './farmer-workspace.css';
 import './competition-polish.css';
-import './field-desk.css';
 export const metadata:Metadata={title:'ZYNTRIX · AgroSphere AI',description:'One connected workspace for healthier crops and informed farm decisions.'};
 
 const applySavedTheme = `try {

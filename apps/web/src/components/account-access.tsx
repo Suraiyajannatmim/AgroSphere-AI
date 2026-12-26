@@ -385,7 +385,7 @@ export function AccountAccess({locale, marketplace = false}: {locale: Locale; ma
           <p>{t('Check crop photos, plan for rain, and compare selling prices.',
             'ফসলের ছবি পরীক্ষা করুন, বৃষ্টির জন্য প্রস্তুতি নিন ও বিক্রির দাম তুলনা করুন।')}</p>
           <Link href={`/${locale}/demo`} className={styles.demoLaunch}>
-            <Play size={17} fill="currentColor" aria-hidden="true"/>{t('Launch interactive demo','ইন্টারঅ্যাকটিভ ডেমো চালু করুন')}<ArrowRight size={17} aria-hidden="true"/>
+            <Play size={17} fill="currentColor" aria-hidden="true"/>{t('Try workflow demo','ডেমো কর্মধারা দেখুন')}<ArrowRight size={17} aria-hidden="true"/>
           </Link>
           <small className={styles.demoNote}>{t('No sign-in needed · sample farm','সাইন ইন লাগবে না · নমুনা খামার')}</small>
         </div>

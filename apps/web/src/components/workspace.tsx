@@ -24,12 +24,14 @@ import {FieldWatch} from './field-watch';
 import {PlotWeather} from './flood-outlook';
 import {FarmTools, FarmToolsNotice} from './farm-tools';
 import {FarmHome} from './farm-home';
+import {FarmWorkflow} from './farm-workflow';
 import {FarmPrices} from './farm-prices';
 import {WorkspaceDock, WorkspaceHeader, WorkspaceRail} from './farm-navigation';
 import {useSession} from '@/lib/session';
 
 const titles: Record<string, [string, string]> = {
   dashboard: ['My farm', 'আমার খামার'],
+  workflow: ['Farm workflow', 'খামারের কর্মধারা'],
   agrodoctor: ['Check a crop', 'ফসল পরীক্ষা'],
   market: ['Compare selling prices', 'বিক্রির দাম তুলনা করুন'],
   agrorescue: ['Plan a sale', 'বিক্রির পরিকল্পনা'],
@@ -76,8 +78,7 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  const casesHasMore=caseQuery.hasNextPage;
  const casesFetching=caseQuery.isFetching;
  const onLoadMore=()=>{if(!caseQuery.isFetching)void caseQuery.fetchNextPage()};
- const actionsQuery=useQuery({queryKey:['actions',plot?.id],queryFn:()=>request<Action[]>('/actions'+(plot?'?plot_id='+plot.id:'')),enabled:session});
- const actions=actionsQuery.data??[];
+ const {data:actions=[]}=useQuery({queryKey:['actions',plot?.id],queryFn:()=>request<Action[]>('/actions'+(plot?'?plot_id='+plot.id:'')),enabled:session});
  const {data:model}=useQuery({queryKey:['model',plot?.crop],queryFn:()=>request<Model>('/doctor/models/current?crop='+encodeURIComponent(plot?.crop||'tomato')),enabled:session&&active==='transparency'});
  const {data:notifList=[]}=useQuery<NotificationItem[]>({queryKey:['notifs-h'],queryFn:()=>request<NotificationItem[]>('/notifications?limit=20'),enabled:session,staleTime:15000,refetchInterval:30000});
  const unreadCount=(notifList as NotificationItem[]).filter(n=>!n.read).length;
@@ -110,7 +111,7 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  const farmerHome=farmer&&active==='dashboard';
  const demo=farmer&&!user?.email&&!user?.phone;
  const title=active==='settings'&&childId==='subscription'?t('Subscription','সাবস্ক্রিপশন'):t(...(titles[active]||titles.dashboard));
- const showPlot=farmer&&['dashboard','agrodoctor','market','agrorescue','farm-tools','action-center','history','devices'].includes(active);
+ const showPlot=farmer&&['dashboard','workflow','agrodoctor','market','agrorescue','farm-tools','action-center','history','devices'].includes(active);
  const plotCrop=plot?cropName(plot.crop,capabilities,locale):undefined;
  const intro=active==='agrodoctor'&&!route.includes('/')
    ? t('Use one clear photo of the affected leaf or produce.','আক্রান্ত পাতা বা ফল-সবজির একটি স্পষ্ট ছবি দিন।') : '';
@@ -143,11 +144,16 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
     {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label={t('Dismiss error','বন্ধ করুন')}><X size={19}/></button></div>}
     {notice&&<div className="notice" role="status"><CheckCircle2 size={18}/>{notice}
       <button onClick={()=>setNotice('')} aria-label={t('Dismiss notification','বার্তা বন্ধ করুন')}><X size={19}/></button></div>}
-    {farmerHome&&<FarmHome locale={locale} farm={farm} plot={plot} plotCrop={plotCrop} actions={actions} actionsState={actionsQuery.status} casesState={caseQuery.status} casesTotal={casesTotal} latestCase={cases[0]} plotControl={plotControl} demo={demo}
+    {farmerHome&&<FarmHome locale={locale} farm={farm} plot={plot} plotCrop={plotCrop} actions={actions} plotControl={plotControl} demo={demo}
       weather={<PlotWeather key={plot?.id} locale={locale} plot={plot} farm={farm} demo={demo}
         loading={plotsLoading||farmsQuery.isPending} locationFailed={plotsFailed||farmsQuery.isError||Boolean(plot&&!farm)}
         retryLocation={()=>{void qc.invalidateQueries({queryKey:['plots']});void farmsQuery.refetch()}} busy={busy} perform={perform}/>}/>}
     {active==='dashboard'&&!farmer&&<Marketplace locale={locale} path="marketplace/browse"/>}
+    {active==='workflow'&&(farmer&&user
+      ? plot&&farm?<FarmWorkflow key={user.id+':'+plot.id} locale={locale} userId={user.id} farm={farm} plot={plot}/>
+        : <Panel><p>{plotsLoading||farmsQuery.isPending?t('Loading plot…','জমি লোড হচ্ছে…'):t('Select or create a farm plot to start your workflow.','কর্মধারা শুরু করতে খামারের জমি বেছে নিন বা তৈরি করুন।')}</p><Link className="btn secondary" href={link('farms')}>{t('Manage farms','খামার পরিচালনা করুন')}</Link></Panel>
+      : <Panel><p>{t('Farm workflow is available to farmers.','খামারের কর্মধারা কৃষক অ্যাকাউন্টে পাওয়া যায়।')}</p></Panel>)}
+
     {active==='agrodoctor'&&user?.role!=='farmer'&&<Panel><h2>{t('AgroDoctor is for farmer accounts','অ্যাগ্রোডক্টর কৃষক অ্যাকাউন্টের জন্য')}</h2><Link className="btn primary" href={link('marketplace')}>{t('Go to marketplace','বাজারে যান')}</Link></Panel>}
  {active==='agrodoctor'&&user?.role==='farmer'&&(page.split('/')[1]?<CaseDetail key={page.split('/')[1]} id={page.split('/')[1]} perform={perform} locale={locale}/>:<DoctorStudio onPlotSaved={showSize} key={`${plot?.id||'no-plot'}:${plot?.crop||''}`} plot={plot} plots={plots} plotsLoading={plotsLoading} farms={farms} farmStatus={farmsQuery.status} retryFarms={()=>void farmsQuery.refetch()} onSelectPlot={setSelectedPlotId} cases={cases} casesTotal={casesTotal} casesHasMore={casesHasMore} casesFetching={casesFetching} casesError={caseQuery.error?.message} onLoadMore={onLoadMore} locale={locale}/>)}
  {active==='agrorescue'&&<AgroRescue locale={locale} plot={plot}/>}

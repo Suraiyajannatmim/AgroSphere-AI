@@ -6,20 +6,12 @@ test('anonymous public demo exercises the connected farm workflow without signin
   page.on('request',request=>{if(request.url().includes('/api/v1/'))apiRequests.push(request.url());});
   await page.goto('/en');
   await expect(page.getByRole('heading',{name:'From farm to market'})).toBeVisible();
-  await expect(page.getByRole('link',{name:'Launch interactive demo'})).toBeInViewport();
+  await expect(page.getByRole('link',{name:'Try workflow demo'})).toBeInViewport();
   await page.screenshot({path:'/tmp/agrosphere-restored-landing.png'});
-  await page.getByRole('link',{name:'Launch interactive demo'}).click();
+  await page.getByRole('link',{name:'Try workflow demo'}).click();
   await expect(page).toHaveURL(/\/en\/demo$/);
   await expect(page.getByText('All data is illustrative',{exact:false})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
-  await expect(page.locator('.field-desk')).toBeVisible();
   const apiCount=apiRequests.length;
-  await page.screenshot({path:'/tmp/agrosphere-workflow-home.png'});
-  await page.getByRole('button',{name:'Soil & water',exact:true}).click();
-  await page.getByRole('link',{name:'Open Field Watch',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Vegetation index comparison'})).toBeVisible();
-  await page.locator('.farm-rail').getByRole('link',{name:'My farm'}).click();
-  await page.getByRole('button',{name:'Start guided workflow'}).click();
   await expect(page.getByRole('heading',{name:'Crop photo screening'})).toBeVisible();
   await expect(page.getByRole('button',{name:'Save & continue'})).toBeDisabled();
   await page.getByRole('button',{name:'Run sample screening'}).click();
@@ -57,7 +49,7 @@ test('anonymous public demo exercises the connected farm workflow without signin
   await expect(page.getByText('3/4 saved',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Reset demo'}).click();
   await expect(page.getByText('0/4 saved',{exact:true})).toBeVisible();
-  await expect(page.getByRole('heading',{name:'My farm',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Crop photo screening',exact:true})).toBeVisible();
   expect(apiRequests.slice(apiCount)).toEqual([]);
   expect(await page.evaluate(()=>localStorage.getItem('agrosphere-token'))).toBeNull();
 });
@@ -65,10 +57,10 @@ test('anonymous public demo exercises the connected farm workflow without signin
 test('Bangla demo opens directly from restored landing on a narrow screen',async({page})=>{
   await page.setViewportSize({width:360,height:800});
   await page.goto('/bn');
-  await expect(page.getByRole('link',{name:'ইন্টারঅ্যাকটিভ ডেমো চালু করুন'})).toBeInViewport();
+  await expect(page.getByRole('link',{name:'ডেমো কর্মধারা দেখুন'})).toBeInViewport();
   await page.screenshot({path:'/tmp/agrosphere-restored-mobile.png',fullPage:true});
-  await page.getByRole('link',{name:'ইন্টারঅ্যাকটিভ ডেমো চালু করুন'}).click();
-  await expect(page.getByRole('heading',{name:'আমার খামার',exact:true})).toBeVisible();
+  await page.getByRole('link',{name:'ডেমো কর্মধারা দেখুন'}).click();
+  await expect(page.getByRole('heading',{name:'ফসলের ছবি পরীক্ষা',exact:true})).toBeVisible();
   await page.screenshot({path:'/tmp/agrosphere-workflow-mobile.png',fullPage:true});
   await page.getByRole('navigation',{name:'মোবাইল ডেমো নেভিগেশন'}).getByRole('link',{name:'পানি',exact:true}).click();
   await expect(page.getByRole('heading',{name:'সেচ পরিকল্পনা',exact:true})).toBeVisible();
@@ -80,5 +72,5 @@ test('Bangla demo opens directly from restored landing on a narrow screen',async
   await page.getByRole('link',{name:'English'}).click();
   await expect(page.getByRole('heading',{name:'Market desk',exact:true})).toBeVisible();
   await page.getByRole('link',{name:'Back to sign in'}).click();
-  await expect(page.getByRole('link',{name:'Launch interactive demo'})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Try workflow demo'})).toBeVisible();
 });

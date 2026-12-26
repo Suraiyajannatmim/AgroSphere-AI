@@ -2,15 +2,14 @@
 
 import Link from 'next/link';
 import {useEffect, useState} from 'react';
-import {ArrowLeft, ArrowRight, Camera, Check, ChevronRight, CloudRain, Download, Home, Info, ListChecks, MapPin, Moon, RotateCcw, Satellite, ShoppingBasket, Sprout, Sun} from 'lucide-react';
-import {FarmHome} from './farm-home';
-import type {Action,Farm,Plot} from '@/lib/types';
+import {ArrowLeft, ArrowRight, Camera, Check, ChevronRight, CloudRain, Download, Info, ListChecks, MapPin, Moon, RotateCcw, Satellite, ShoppingBasket, Sprout, Sun} from 'lucide-react';
+import type {Farm,Plot} from '@/lib/types';
 import styles from './public-farm-demo.module.css';
 
-type Step = 'home' | 'crop' | 'satellite' | 'water' | 'market' | 'summary';
-type Task = Exclude<Step,'home'|'summary'>;
+type Step = 'crop' | 'satellite' | 'water' | 'market' | 'summary';
+type Task = Exclude<Step,'summary'>;
 const tasks:Task[]=['crop','satellite','water','market'];
-const steps:Step[]=['home',...tasks,'summary'];
+const steps:Step[]=[...tasks,'summary'];
 const isStep=(v:string):v is Step=>steps.some(step=>step===v);
 const observations=[
   {name:'North',bn:'উত্তর',before:0.68,after:0.71},
@@ -19,18 +18,11 @@ const observations=[
   {name:'West',bn:'পশ্চিম',before:0.72,after:0.69},
 ];
 const meta={mode:'demo',source_name:'Synthetic demo fixture',is_simulated:true};
-function sampleLink(path:string) {
-  if(path.startsWith('#'))return path;
-  if(path.includes('/field-watch/'))return '#satellite';
-  if(path.startsWith('agrodoctor'))return '#crop';
-  if(path.startsWith('market'))return '#market';
-  if(path.includes('irrigation')||path.includes('weather'))return '#water';
-  return '#summary';
-}
+
 
 export function PublicFarmDemo({locale}: {locale:'en'|'bn'}) {
   const t=(en:string,bn:string)=>locale==='bn'?bn:en;
-  const [step,setStep]=useState<Step>('home');
+  const [step,setStep]=useState<Step>('crop');
   const [dark,setDark]=useState(false);
   const [zone,setZone]=useState(1);
   const [date,setDate]=useState<'before'|'after'>('after');
@@ -43,7 +35,7 @@ export function PublicFarmDemo({locale}: {locale:'en'|'bn'}) {
   const [checkedActions,setCheckedActions]=useState<Task[]>([]);
 
   useEffect(()=>{
-    const sync=()=>{const hash=window.location.hash.slice(1);if(isStep(hash)||!hash){setStep(isStep(hash)?hash:'home');window.scrollTo(0,0);}};
+    const sync=()=>{const hash=window.location.hash.slice(1);if(isStep(hash)||!hash){setStep(isStep(hash)?hash:'crop');window.scrollTo(0,0);}};
     sync();
     window.addEventListener('hashchange',sync);
     return()=>window.removeEventListener('hashchange',sync);
@@ -58,14 +50,13 @@ export function PublicFarmDemo({locale}: {locale:'en'|'bn'}) {
     setCheckedActions(prev=>prev.filter(item=>item!==task));
   };
   const reset=()=>{
-    setZone(1);setDate('after');setSampleChecked(false);setChecks([]);setRain(12);setQuantity(100);setTransport(350);setDone([]);setCheckedActions([]);choose('home');
+    setZone(1);setDate('after');setSampleChecked(false);setChecks([]);setRain(12);setQuantity(100);setTransport(350);setDone([]);setCheckedActions([]);choose('crop');
   };
   const save=(task:Task)=>{
     setDone(prev=>prev.includes(task)?prev:[...prev,task]);
     choose(steps[steps.indexOf(task)+1]);
   };
   const infos=[
-    {id:'home' as const,icon:Home,name:t('My farm','আমার খামার'),short:t('Home','হোম')},
     {id:'crop' as const,icon:Camera,name:t('AgroDoctor','অ্যাগ্রোডক্টর'),short:t('Crop','ফসল')},
     {id:'satellite' as const,icon:Satellite,name:t('Field Watch','জমি পর্যবেক্ষণ'),short:t('Field','জমি')},
     {id:'water' as const,icon:CloudRain,name:t('Water planner','সেচ পরিকল্পনা'),short:t('Water','পানি')},
@@ -91,9 +82,7 @@ export function PublicFarmDemo({locale}: {locale:'en'|'bn'}) {
     water:{title:t('Review rainfall and drainage','বৃষ্টি ও নিষ্কাশন পর্যালোচনা'),value:rain+' mm '+t('scenario rain','নমুনা বৃষ্টি')+' · '+Math.max(0,20-rain)+' mm '+t('hypothetical gap','কাল্পনিক ঘাটতি'),reason:rain>=20?t('Check drainage and actual soil moisture; this sample target is not an irrigation prescription.','নিষ্কাশন ও আসল মাটির আর্দ্রতা দেখুন; এটি সেচের নির্দেশনা নয়।'):t('Check actual soil moisture before deciding whether to irrigate. The target is hypothetical.','সেচের সিদ্ধান্তের আগে আসল মাটির আর্দ্রতা পরীক্ষা করুন। লক্ষ্যটি কাল্পনিক।')},
     market:{title:t('Compare selling options','বিক্রির বিকল্প তুলনা'),value:marketChoice+' · '+t('difference','পার্থক্য')+' '+money(Math.abs(marketNet-farmNet)),reason:t('Verify a current price, transport quote and saleable quantity before committing.','বিক্রির আগে বর্তমান দাম, পরিবহন খরচ ও বিক্রয়যোগ্য পরিমাণ যাচাই করুন।')},
   };
-  const actions:Action[]=done.map(task=>({id:'sample-'+task,title:decision[task].title,reason:decision[task].reason,topic:task,status:checkedActions.includes(task)?'done':'open',plot_id:plot.id,meta}));
-  const pending=tasks.find(task=>!done.includes(task));
-  const brand=<a href="#home" className="farm-brand"><span><Sprout size={22} aria-hidden/></span><strong>AgroSphere</strong></a>;
+  const brand=<Link href={`/${locale}`} className="farm-brand"><span><Sprout size={22} aria-hidden/></span><strong>AgroSphere</strong></Link>;
   const download=()=>{
     const report=[
       'AgroSphere AI — '+t('Sample farm action plan','নমুনা খামারের করণীয় পরিকল্পনা'),
@@ -127,18 +116,15 @@ export function PublicFarmDemo({locale}: {locale:'en'|'bn'}) {
         </div>
       </header>
       <main id="main-content" className="workspace-main farm-workspace-main">
-        <div className={styles.demoBanner}><Info size={19}/><span>{t('Interactive sample farm. All data is illustrative; no live AI, satellite, weather, or market request and no account data.','ইন্টারঅ্যাকটিভ নমুনা খামার। সব তথ্য উদাহরণ; লাইভ এআই, স্যাটেলাইট, আবহাওয়া বা বাজার তথ্য আনা হয় না। অ্যাকাউন্ট তথ্য নেই।')}</span><button onClick={reset} className={styles.reset}><RotateCcw size={15}/>{t('Reset demo','ডেমো রিসেট')}</button></div>
+        <div className={styles.demoBanner}><Info size={19}/><span>{t('Sample workflow. All data is illustrative; no live AI, satellite, weather, or market request and no account data.','ইন্টারঅ্যাকটিভ নমুনা খামার। সব তথ্য উদাহরণ; লাইভ এআই, স্যাটেলাইট, আবহাওয়া বা বাজার তথ্য আনা হয় না। অ্যাকাউন্ট তথ্য নেই।')}</span><button onClick={reset} className={styles.reset}><RotateCcw size={15}/>{t('Reset demo','ডেমো রিসেট')}</button></div>
         <section className={styles.workflow} aria-label={t('Guided workflow','ধাপে ধাপে কাজ')}>
-          <div className={styles.workflowTop}><h2>{t('Farm decision workflow','খামারের সিদ্ধান্তের ধাপ')}</h2><div className={styles.workflowActions}><strong>{done.length}/4 {t('saved','সংরক্ষিত')}</strong>{step==='home'&&<button className="btn primary" onClick={()=>choose(pending||'summary')}>{pending?(done.length?t('Continue workflow','কাজ চালিয়ে যান'):t('Start guided workflow','ধাপে ধাপে কাজ শুরু করুন')):t('Review action plan','করণীয় পরিকল্পনা দেখুন')}<ArrowRight size={17}/></button>}</div></div>
+          <div className={styles.workflowTop}><h2>{t('Farm decision workflow','খামারের সিদ্ধান্তের ধাপ')}</h2><div className={styles.workflowActions}><strong>{done.length}/4 {t('saved','সংরক্ষিত')}</strong></div></div>
           <ol className={styles.workflowSteps}>
             {tasks.map((task,i)=>{const item=infos.find(info=>info.id===task)!;return <li key={task}><a href={'#'+task} aria-current={step===task?'step':undefined} data-complete={done.includes(task)}><span>{done.includes(task)?<Check size={17}/>:<item.icon size={18}/>}</span><strong>{item.short}</strong><small>{t('Step','ধাপ')} {i+1}</small></a></li>})}
             <li><a href="#summary" aria-current={step==='summary'?'step':undefined} data-complete={done.length===4}><span><ListChecks size={18}/></span><strong>{t('Action plan','করণীয়')}</strong><small>{t('Review','পর্যালোচনা')}</small></a></li>
           </ol>
         </section>
-        {step==='home'?<FarmHome locale={locale} farm={farm} plot={plot} plotCrop={t('Tomato','টমেটো')} actions={actions} actionsState="success" casesState="success" casesTotal={done.includes('crop')?1:0} demo sample={{navigate:sampleLink,onGuide:()=>choose('summary')}}
-          plotControl={<div className={styles.plotLabel}><MapPin size={17}/><span>{plot.name} · 1 {t('acre','একর')}</span></div>}
-          weather={<section className="panel" id="plot-weather"><h2>{t('Sample rainfall outlook','নমুনা বৃষ্টির পরিস্থিতি')}</h2><p>{t('Hypothetical rainfall scenario','কাল্পনিক বৃষ্টির পরিস্থিতি')}</p><div className={styles.homeWeather}><CloudRain size={41}/><strong>{rain} mm</strong></div><a className="btn secondary" href="#water">{t('Open water planner','সেচ পরিকল্পনা খুলুন')}<ArrowRight size={16}/></a></section>}/>:<>
-          <div className="farm-page-heading"><div><a className={styles.back} href="#home"><ArrowLeft size={16}/>{t('My farm','আমার খামার')}</a><h1>{info.name}</h1></div><div className={styles.plotLabel}><MapPin size={17}/>{plot.name}</div></div>
+          <div className="farm-page-heading"><div><Link className={styles.back} href={`/${locale}`}><ArrowLeft size={16}/>{t('Back to website','ওয়েবসাইটে ফিরুন')}</Link><h1>{info.name}</h1></div><div className={styles.plotLabel}><MapPin size={17}/>{plot.name}</div></div>
           <section className={`panel ${styles.panel}`} aria-labelledby="demo-panel-title">
             <header className={styles.panelHead}><div><span className={styles.sample}>{t('Sample data','নমুনা তথ্য')}</span><h2 id="demo-panel-title">{step==='crop'?t('Crop photo screening','ফসলের ছবি পরীক্ষা'):step==='satellite'?t('Vegetation index comparison','উদ্ভিদ সূচক তুলনা'):step==='water'?t('Rainfall scenario','বৃষ্টির পরিস্থিতি'):step==='market'?t('Compare net selling returns','নিট বিক্রয় আয় তুলনা'):t('Integrated farm action plan','সমন্বিত খামার পরিকল্পনা')}</h2></div><info.icon size={30}/></header>
             {step==='crop'&&<>
@@ -209,11 +195,10 @@ export function PublicFarmDemo({locale}: {locale:'en'|'bn'}) {
               <div className={styles.sources}><Info size={18}/><p>{t('Sources: manually authored demo fixtures and simple arithmetic. The photo is illustrative, the NDVI values synthetic, rainfall hypothetical and prices assumed. Live product features require a signed-in account and configured providers.','উৎস: হাতে তৈরি নমুনা ও সহজ হিসাব। ছবি উদাহরণ, NDVI কৃত্রিম, বৃষ্টি কাল্পনিক এবং দর অনুমানভিত্তিক। লাইভ সুবিধার জন্য সাইন ইন ও সংযুক্ত পরিষেবা প্রয়োজন।')}</p></div>
             </>}
             <footer className={styles.panelFoot}>
-              <button className="btn secondary" onClick={()=>choose(steps[steps.indexOf(step)-1])}><ArrowLeft size={17}/>{t('Previous','আগের ধাপ')}</button>
+              <button className="btn secondary" disabled={step==='crop'} onClick={()=>choose(steps[steps.indexOf(step)-1])}><ArrowLeft size={17}/>{t('Previous','আগের ধাপ')}</button>
               {step==='summary'?<button className="btn primary" disabled={!done.length} onClick={download}><Download size={17}/>{t('Download sample report','নমুনা রিপোর্ট ডাউনলোড')}</button>:<button className="btn primary" disabled={step==='crop'&&!sampleChecked} onClick={()=>save(step as Task)}>{t('Save & continue','সংরক্ষণ করে এগিয়ে যান')}<ArrowRight size={17}/></button>}
             </footer>
           </section>
-        </>}
       </main>
     </div>
     <nav className={`farm-dock ${styles.dock}`} aria-label={t('Demo mobile navigation','মোবাইল ডেমো নেভিগেশন')}>{infos.map(({id,icon:Icon,short})=><a key={id} href={'#'+id} aria-current={step===id?'page':undefined}><Icon size={21} aria-hidden/><span>{short}</span></a>)}</nav>

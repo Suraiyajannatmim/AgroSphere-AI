@@ -4,7 +4,7 @@ import {PublicFarmDemo} from '@/components/public-farm-demo';
 
 const VALID_LOCALES = new Set(['en', 'bn']);
 const VALID_PAGES = new Set([
-  'dashboard','agrodoctor','market','agrorescue','action-center',
+  'dashboard','workflow','agrodoctor','market','agrorescue','action-center',
   'marketplace','farms','farm-tools','history','transparency','devices','settings','plans','landing','admin',
 ]);
 

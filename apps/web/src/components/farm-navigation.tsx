@@ -31,6 +31,7 @@ const groups = [
   ]},
   {heading:['Your farm','আপনার খামার'], links:[
     {path:'farms', label:['Farms and plots','খামার ও জমি'], Icon:MapPin},
+    {path:'workflow', label:['Farm workflow','খামারের কর্মধারা'], Icon:ListChecks},
     {path:'action-center', label:['Actions','করণীয়'], Icon:ListChecks},
     {path:'history', label:['History and alerts','ইতিহাস ও সতর্কতা'], Icon:History},
   ]},

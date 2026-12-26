@@ -85,10 +85,10 @@
 .sources p{font-size:.79rem;margin:0;}
 .dock{display:none;}
 @media(max-width:1000px){.split{grid-template-columns:minmax(0,1fr);}.cropPhoto{min-height:245px;}.metric>strong{font-size:2rem;}}
-@media(max-width:760px){.headerChip{display:none;}.demoBanner{flex-wrap:wrap;padding:10px;font-size:.75rem;}.demoBanner span{flex:1;}.reset{margin-inline-start:auto;min-height:34px;}.workflow{padding:15px 12px;}.workflowSteps{margin:12px 0 8px;}.workflowSteps a{font-size:.66rem;padding:0 2px 5px;}.workflowSteps a small{display:none;}.workflowSteps a>span{width:37px;height:37px;}.workflowSteps li:not(:last-child)::after{top:18px;}.summaryList{grid-template-columns:1fr;}.cropPhoto{min-height:200px;}.dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));}.dock a{min-width:0;font-size:.64rem!important;}.dock a span{overflow-wrap:anywhere;text-align:center;}.dock a svg{width:19px;}.panel{padding:15px;}.plot,.metric,.control{padding:14px;}.zones button{min-height:74px;}}
+@media(max-width:760px){.headerChip{display:none;}.demoBanner{flex-wrap:wrap;padding:10px;font-size:.75rem;}.demoBanner span{flex:1;}.reset{margin-inline-start:auto;min-height:34px;}.workflow{padding:15px 12px;}.workflowSteps{margin:12px 0 8px;}.workflowSteps a{font-size:.66rem;padding:0 2px 5px;}.workflowSteps a small{display:none;}.workflowSteps a>span{width:37px;height:37px;}.workflowSteps li:not(:last-child)::after{top:18px;}.summaryList{grid-template-columns:1fr;}.cropPhoto{min-height:200px;}.dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}.dock a{min-width:0;font-size:.64rem!important;}.dock a span{overflow-wrap:anywhere;text-align:center;}.dock a svg{width:19px;}.panel{padding:15px;}.plot,.metric,.control{padding:14px;}.zones button{min-height:74px;}}
 @media(max-width:420px){.workflowTop h2{font-size:1rem;}.workflowTop p{font-size:.7rem;}.workflowActions>strong{font-size:.7rem;}.workflowSteps a strong{font-size:.62rem;}.demo .dock a{padding-inline:2px;}.buyer{font-size:.78rem;}}
 
-@media(max-width:860px){.demo .dock{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));}}
+@media(max-width:860px){.demo .dock{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));}}
 
 .workflowTop{align-items:center;} .workflowActions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;} .workflowActions .btn{min-height:41px;padding:9px 12px;font-size:.78rem;} .workflowSteps{margin-bottom:0;}
 @media(max-width:760px){.workflowActions{width:100%;justify-content:space-between;} .workflowActions .btn{max-width:100%;}}

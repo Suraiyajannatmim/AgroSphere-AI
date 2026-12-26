@@ -5,9 +5,8 @@ import Link from 'next/link';
 import {ArrowRight} from 'lucide-react';
 import styles from './farm-to-market.module.css';
 
-export function FarmToMarket({locale, crop, sampleHref}: {locale:'en'|'bn'; crop?:string; sampleHref?:string}) {
+export function FarmToMarket({locale, crop}: {locale:'en'|'bn'; crop?:string}) {
   const bangla=locale==='bn';
-  const MarketLink = sampleHref ? 'a' : Link;
   const cargo=crop==='potato'?styles.potato:crop==='tomato'?styles.tomato:styles.mixed;
   const scene=useRef<HTMLDivElement>(null);
   const [driving,setDriving]=useState(false);
@@ -25,9 +24,9 @@ export function FarmToMarket({locale, crop, sampleHref}: {locale:'en'|'bn'; crop
   return <section className={styles.card}>
     <div className={styles.content}>
       <h2>{bangla?'খামার থেকে বাজারে':'From farm to market'}</h2>
-      <MarketLink className={styles.link} href={sampleHref || `/${locale}/market`}>
+      <Link className={styles.link} href={`/${locale}/market`}>
         {bangla?'বিক্রির দাম তুলনা করুন':'Compare selling prices'} <ArrowRight size={16}/>
-      </MarketLink>
+      </Link>
     </div>
     <div ref={scene} className={styles.scene} aria-hidden="true" data-testid="farm-route-scene">
       <span className={styles.sun}/>
