@@ -36,6 +36,7 @@ const groups = [
   ]},
   {heading:['Settings and help','সেটিংস ও সহায়তা'], links:[
     {path:'settings', label:['Settings','সেটিংস'], Icon:Settings},
+    {path:'phone-access', label:['Button phone access','বাটন ফোন সেবা'], Icon:Phone},
     {path:'devices', label:['Future devices','ভবিষ্যৎ ডিভাইস'], Icon:Cpu},
   ]},
 ] as const;
