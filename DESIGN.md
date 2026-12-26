@@ -33,7 +33,7 @@ Epilogue and Noto Sans Bengali are self-hosted alongside their licenses. The hom
 
 ## Layout
 
-Home puts the crop camera, plot choice and sample-data context into the panorama. The selected plot’s weather, selling prices and farm records sit below. More exposes lower-frequency tools. The signup portrait sits in the desktop rail and mobile More menu. On account access, the form stays easy to reach on a phone.
+The Field Desk home places the current plot above a landscape with three interactive lenses: crop care, soil and water, and harvest and selling. The inspector changes its evidence and links with the selected lens. The landscape is an illustration, explicitly not satellite data. Below it, a recorded crop-stage journey, actual open actions and weather sit above a searchable, filterable tool directory. More exposes lower-frequency tools. The signup portrait sits in the desktop rail and mobile More menu. On account access, the form stays easy to reach on a phone.
 
 ## Components
 

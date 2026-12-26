@@ -76,7 +76,8 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
  const casesHasMore=caseQuery.hasNextPage;
  const casesFetching=caseQuery.isFetching;
  const onLoadMore=()=>{if(!caseQuery.isFetching)void caseQuery.fetchNextPage()};
- const {data:actions=[]}=useQuery({queryKey:['actions',plot?.id],queryFn:()=>request<Action[]>('/actions'+(plot?'?plot_id='+plot.id:'')),enabled:session});
+ const actionsQuery=useQuery({queryKey:['actions',plot?.id],queryFn:()=>request<Action[]>('/actions'+(plot?'?plot_id='+plot.id:'')),enabled:session});
+ const actions=actionsQuery.data??[];
  const {data:model}=useQuery({queryKey:['model',plot?.crop],queryFn:()=>request<Model>('/doctor/models/current?crop='+encodeURIComponent(plot?.crop||'tomato')),enabled:session&&active==='transparency'});
  const {data:notifList=[]}=useQuery<NotificationItem[]>({queryKey:['notifs-h'],queryFn:()=>request<NotificationItem[]>('/notifications?limit=20'),enabled:session,staleTime:15000,refetchInterval:30000});
  const unreadCount=(notifList as NotificationItem[]).filter(n=>!n.read).length;
@@ -142,7 +143,7 @@ function App({locale,page}:{locale:'en'|'bn';page:string}){
     {error&&<div className="error" role="alert">{error}<button onClick={()=>setError('')} aria-label={t('Dismiss error','বন্ধ করুন')}><X size={19}/></button></div>}
     {notice&&<div className="notice" role="status"><CheckCircle2 size={18}/>{notice}
       <button onClick={()=>setNotice('')} aria-label={t('Dismiss notification','বার্তা বন্ধ করুন')}><X size={19}/></button></div>}
-    {farmerHome&&<FarmHome locale={locale} farm={farm} plot={plot} plotCrop={plotCrop} actions={actions} plotControl={plotControl} demo={demo}
+    {farmerHome&&<FarmHome locale={locale} farm={farm} plot={plot} plotCrop={plotCrop} actions={actions} actionsState={actionsQuery.status} casesState={caseQuery.status} casesTotal={casesTotal} latestCase={cases[0]} plotControl={plotControl} demo={demo}
       weather={<PlotWeather key={plot?.id} locale={locale} plot={plot} farm={farm} demo={demo}
         loading={plotsLoading||farmsQuery.isPending} locationFailed={plotsFailed||farmsQuery.isError||Boolean(plot&&!farm)}
         retryLocation={()=>{void qc.invalidateQueries({queryKey:['plots']});void farmsQuery.refetch()}} busy={busy} perform={perform}/>}/>}
