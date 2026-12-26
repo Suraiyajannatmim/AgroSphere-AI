@@ -1,5 +1,6 @@
 import {notFound, redirect} from 'next/navigation';
 import Workspace from '@/components/workspace';
+import {ButtonPhoneDemo} from '@/components/button-phone-demo';
 import {PublicFarmDemo} from '@/components/public-farm-demo';
 
 const VALID_LOCALES = new Set(['en', 'bn']);
@@ -19,6 +20,7 @@ export default async function Page({
   const loc = locale as 'en' | 'bn';
 
   const segments = page ?? [];
+  if (segments.length === 1 && segments[0] === 'phone-demo') return <ButtonPhoneDemo locale={loc}/>;
   if (segments.length === 1 && segments[0] === 'demo') return <PublicFarmDemo locale={loc}/>;
   if (segments[0] === 'floodcrop') redirect('/' + loc + '/dashboard#plot-weather');
   if (segments.length === 2 && segments[0] === 'marketplace' && segments[1] === 'admin') {

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {useEffect, useState} from 'react';
-import {ArrowLeft, ArrowRight, Camera, Check, ChevronRight, CloudRain, Download, Info, ListChecks, MapPin, Moon, RotateCcw, Satellite, ShoppingBasket, Sprout, Sun} from 'lucide-react';
+import {ArrowLeft, ArrowRight, Camera, Check, ChevronRight, CloudRain, Download, Info, ListChecks, MapPin, Moon, Phone, RotateCcw, Satellite, ShoppingBasket, Sprout, Sun} from 'lucide-react';
 import type {Farm,Plot} from '@/lib/types';
 import styles from './public-farm-demo.module.css';
 
@@ -118,7 +118,7 @@ export function PublicFarmDemo({locale}: {locale:'en'|'bn'}) {
       <main id="main-content" className="workspace-main farm-workspace-main">
         <div className={styles.demoBanner}><Info size={19}/><span>{t('Sample workflow. All data is illustrative; no live AI, satellite, weather, or market request and no account data.','ইন্টারঅ্যাকটিভ নমুনা খামার। সব তথ্য উদাহরণ; লাইভ এআই, স্যাটেলাইট, আবহাওয়া বা বাজার তথ্য আনা হয় না। অ্যাকাউন্ট তথ্য নেই।')}</span><button onClick={reset} className={styles.reset}><RotateCcw size={15}/>{t('Reset demo','ডেমো রিসেট')}</button></div>
         <section className={styles.workflow} aria-label={t('Guided workflow','ধাপে ধাপে কাজ')}>
-          <div className={styles.workflowTop}><h2>{t('Farm decision workflow','খামারের সিদ্ধান্তের ধাপ')}</h2><div className={styles.workflowActions}><strong>{done.length}/4 {t('saved','সংরক্ষিত')}</strong></div></div>
+          <div className={styles.workflowTop}><h2>{t('Farm decision workflow','খামারের সিদ্ধান্তের ধাপ')}</h2><div className={styles.workflowActions}><Link href={`/${locale}/phone-demo`} className="btn secondary"><Phone size={16}/>{t('Button phone demo','বাটন ফোন ডেমো')}</Link><strong>{done.length}/4 {t('saved','সংরক্ষিত')}</strong></div></div>
           <ol className={styles.workflowSteps}>
             {tasks.map((task,i)=>{const item=infos.find(info=>info.id===task)!;return <li key={task}><a href={'#'+task} aria-current={step===task?'step':undefined} data-complete={done.includes(task)}><span>{done.includes(task)?<Check size={17}/>:<item.icon size={18}/>}</span><strong>{item.short}</strong><small>{t('Step','ধাপ')} {i+1}</small></a></li>})}
             <li><a href="#summary" aria-current={step==='summary'?'step':undefined} data-complete={done.length===4}><span><ListChecks size={18}/></span><strong>{t('Action plan','করণীয়')}</strong><small>{t('Review','পর্যালোচনা')}</small></a></li>
